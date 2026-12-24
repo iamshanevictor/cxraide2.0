@@ -43,6 +43,9 @@ export default {
 
 .ui-btn.block { width: 100%; }
 
+/* An outline, so button shadows cannot hide keyboard focus. */
+.ui-btn:focus-visible { outline: 2px solid var(--primary-2); outline-offset: 2px; }
+
 .ui-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .ui-btn.primary {

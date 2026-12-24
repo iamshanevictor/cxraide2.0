@@ -1,33 +1,31 @@
 # Architecture
 
-Status: assessed from the repository on 2026-10-27. **Observed** means present in code or documentation; browser simulation is implemented for `/demo`, while static hosting is not deployed.
+Status: updated 2026-12-24 after the legacy screens were removed (ADR-005). **Observed** means present in code; static hosting is not deployed.
 
 ## Observed current system
 
 ```text
-Browser: Vue 3 / Vite SPA
-  public landing, research, metrics, about, demo
-  legacy login, home, annotate, upload routes
-  local drawing; CSV/PDF/PNG exports; localStorage auth token
-       | HTTP, VITE_API_BASE_URL
-Flask server/app.py
-  /login, /check-session, /health, /admin/reset-password
+Browser: Vue 3 / Vite SPA, no backend calls
+  landing, demo, research, metrics, about
+  local drawing; CSV/PDF export; preset simulated findings
+
+Local only: Flask server/app.py (no sign-in, 127.0.0.1)
+  /health
   /api/predict, /api/model-status, /api/loading-status via model_service.py
-       | local image processing, mock model or optional Torch/torchvision
+       | images fitted to 512x512; trained models or an error, no stand-in
 Local model weights: server/models/*.pth, absent from this checkout
 
-Database: none active       Durable jobs: none found
-Deployment: client/vercel.json SPA rewrite; README proposes client/ on Vercel
-Backend production host: not established in this repository
+Database: none       Durable jobs: none
+Deployment: client/vercel.json SPA rewrite
 ```
 
-The Flask model loader uses a process-local background thread, not a durable queue. Local setup scripts install dependencies and default to mock models and development login. A separate [model-training repository](https://github.com/iamshanevictor/CXRaide2.0-Model_Training) contains preparation and training notebooks. The exact mapping between this application's displayed metrics, local weights and experiment runs remains unverified.
+A separate [model-training repository](https://github.com/iamshanevictor/CXRaide2.0-Model_Training) contains preparation and training notebooks. The exact mapping between this application's displayed metrics, local weights and experiment runs remains unverified.
 
-CX-011 changed only the public `/demo` prediction action: it reads fixed findings from `client/src/services/demoSimulation.js` and does not call `/api/predict` or `/api/model-status`. The annotation screen still uses `modelService.js` for colors, and other older workflows retain their prior API behavior. The unauthenticated Flask upload route still exists; no public backend should be exposed based on the UI-only upload restriction.
+Important source files: `client/src/router/index.js` (page map); `client/src/views/DemoWorkspaceView.vue` (sample, annotations, exports); `client/src/services/demoSimulation.js` (simulated findings); `server/app.py` and `server/model_service.py` (research API). Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
-Important source files: `client/src/router/index.js` (page map and browser guard); `client/src/views/DemoWorkspaceView.vue` (public sample, drawing, exports); `client/src/views/AnnotateView.vue` and `UploadCXRView.vue` (older protected workflows); `client/src/services/modelService.js` (image preparation and prediction HTTP contract); `server/app.py` (Flask application and development login); `server/model_service.py` (mock/real model loading and inference); `client/package.json`, `server/requirements*.txt`, `client/vite.config.js`, and `client/vercel.json` (build and deployment assumptions).
+Annotations are stored in the image's own pixels and CSV exports them with the image size. Simulated findings use a fixed 512x512 reference space.
 
-Observed risks: development login accepts a username without verifying a password; browser route guard accepts an unsigned offline token; legacy inference has no verified user boundary; the Flask API still accepts image uploads if directly exposed; legacy report construction inserts user fields into HTML; model-mode selection and mock-without-Torch behavior have characterized defects. CX-004 removed automatic demo image retention and clears its legacy browser storage keys on mount. CX-005 removed public visitor upload controls. CX-011 removed image requests from the public demo prediction flow. These are code findings, not a claim that a hosted instance was tested.
+Not verified: real inference, including whether the trained checkpoints load into the `ssd300_vgg16(weights=None)` architecture the server builds. That constructor may also download ImageNet backbone weights.
 
 The public demo's `Load chest X-ray sample` action now loads the owner-provided PNG bundled at `client/src/assets/cxraide-demo-sample.png`. The UI links the NIH Chest X-rays Bbox and VinBigData datasets identified by the owner as training/validation sources. The exact image-to-dataset record match is not verifiable from the flattened attachment. Preset findings remain browser simulation, do not analyze the image, and are covered by a visible non-diagnostic watermark and report text.
 
@@ -70,12 +68,12 @@ If persistence is later approved, use server-verified identity, explicit Postgre
 
 ## Component options and gates
 
-| Area | Retain/refactor | Migrate/replace | Current recommendation and gate |
-|---|---|---|---|
-| Vue/Vite | Keep current routes and characterize annotation/export behavior; simplify overlapping screens only after use is confirmed. Lower change risk. | Full UI rewrite would require broad interaction and report parity work without a known need. | Retain. Reconsider if focused changes repeatedly cross all three workspace screens. |
-| Demo predictions | Keep deterministic, clearly marked browser simulation in public `/demo`; validate result, report, and export parity. | Hosted mock API adds an image-processing and abuse surface; real hosted inference adds large-model runtime needs. | Use the approved browser simulation; retain local Python inference. Reopen API hosting only for a concrete demonstrated need. |
-| Python real inference | Retain for local research use and verify with trusted weights. | A new runtime would need model and numeric parity evidence. | Retain. Measure accuracy parity, startup, memory, and latency before any host migration. |
-| Identity/data | Keep public demo without accounts or a database. | Supabase Auth/Postgres/Storage would add account and retention obligations without an approved current use. | Defer. Reopen only for an approved persistent radiologist workflow with authorization tests. |
+| Area | Current recommendation and gate |
+|---|---|
+| Vue/Vite | Retain. |
+| Simulated findings | Browser simulation; reopen API hosting only for a concrete demonstrated need. |
+| Python real inference | Retain for local research and verify with trusted weights. A new screen for it needs its own decision. |
+| Identity/data | No accounts or database. Reopen only for an approved persistent radiologist workflow with authorization tests. |
 
 ## Phased direction
 

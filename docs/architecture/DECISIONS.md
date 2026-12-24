@@ -41,3 +41,13 @@ Each entry states its status. Approval of a direction does not mean its implemen
 - Decision: Use repeatable, explicitly labeled browser scenarios for the public `/demo` route. Keep Python inference for local research. Do not expose the current image-upload endpoint as part of a static public demo.
 - Consequences: A scoped client change needs result/report parity and browser-network validation. Sample rights, metric mapping, static-host eligibility, and deployment remain separate gates. Approval authorizes the bounded CX-011 client slice, not hosting or deployment.
 - Supersedes: none; refines approved ADR-002 direction D3 after owner approval.
+
+## ADR-005 — Retire the legacy workspace screens
+
+- Date: 2026-12-24
+- Status: **APPROVED by owner, 2026-12-24; implemented locally**
+- Context: A code review found that the local-only login, home, upload, and annotate screens produce wrong reports (annotations missing, patient details carried between images, unescaped input) and show fabricated dashboard values. Production builds already exclude them.
+- Alternatives: fix the screens; leave them as they are; delete them.
+- Decision: Delete the four screens and the client code only they use. Keep the Python inference path for local research. This is the separate review that ADR-002 (D5) and ADR-003 required.
+- Consequences: No browser screen can run the real models until a new one is built. Git history keeps the old screens. `REQUIREMENTS.md` no longer needs to preserve the upload screen code.
+- Supersedes: the screen-preservation parts of ADR-002 (D5) and ADR-003.

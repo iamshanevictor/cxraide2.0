@@ -19,40 +19,55 @@ Maintain CXRaide as a public, research-only chest X-ray annotation showcase. Vis
 
 **Destination:** a public, static research showcase with the approved sample, manual annotation, clearly simulated results, defensible research claims, and no hosted patient upload or account/data store. Local Python inference remains a separate researcher workflow. Radiologist accounts and persistence need a later product decision; they are not on the current release path.
 
-| Horizon | Outcome and grouped work | Gate / evidence | Suggested grouped commit |
+| One-pass batch | Tasks completed from one authorization | Start trigger / stop gate | Suggested grouped commit |
 |---|---|---|---|
-| **Now — CX-018/019: local release candidate** | Research claims and the public demo were corrected and checked together. | [Local validation evidence](docs/architecture/CX019_CX020_RELEASE_READINESS.md); owner reviews the candidate. | `fix: align public research demo` |
-| **Next — CX-020: protected preview and release** | Owner operates a protected Vercel preview using the CX-016 plan, reviews release evidence, then decides whether to make production public. | Hobby eligibility, metric/sample publication gates, preview parity, owner approval for account/DNS/deployment and rollback readiness. | `docs: prepare public release` if repository changes are needed |
+| **Approved now — CX-020–021: protected preview and stabilization** | Owner establishes the protected deployment; Codex verifies protection, routes, sample, simulation, annotation, CSV/PDF, network activity and layouts, then fixes observed defects in one pass. | Waiting only for owner-operated Vercel setup, sample/plan confirmations, protected URL and deployed SHA. The whole batch is already authorized; no `proceed 021` prompt. | `fix: stabilize hosted demo` if code fixes are needed; current plan edits: `docs: secure preview release plan` |
+| **Prepared next — CX-022–023: release and smoke check** | Owner decides whether to open production; after explicit approval, Codex checks the public routes/assets and records release or withdrawal evidence in the same release pass. | CX-020–021 passes; public access/DNS/cutover remains an explicit owner gate. No speculative product work. | `docs: record public release` if repository changes are needed |
 | **Later option — no active ID** | Revisit radiologist sign-in, uploaded X-rays, storage and real hosted inference only if a new requirement and operating model are approved. | Separate architecture/privacy/authorization decision. | None |
 
 These are planning horizons, not a promise to deploy or an invented code backlog. Keep the active milestone detailed; refine later horizons only when their gate is reached. Aim for one commit per validated milestone, not one commit per queue update. Completed CX-001–019 history is retained below.
 
 ## Active Queue
 
-CX-017 through CX-019 are complete locally following the owner's `proceed 017-020` direction. CX-020 is waiting on owner-operated host/account and publication gates. No local Vercel project link or deployment evidence was found; remote account state was not verified. The local release candidate and remaining preview checks are in the linked readiness note.
+**2026-12-24, review fix batch — DONE locally, not pushed.** Owner-approved fixes from a whole-codebase review (evidence in `SESSION.md`). Model: Claude Sonnet 5.6. Suggested title: `fix: retire legacy workspace and repair demo`. CX-020 should now deploy the commit containing these fixes instead of `340c294`.
+
+CX-017 through CX-019 are complete locally. The owner approved the **CX-020–021 one-pass batch**. Its external setup gate is pending; once the protected URL and SHA arrive, Codex continues through all CX-021 checks/fixes without another task approval. The **CX-022–023 release batch** is visible but public promotion still requires explicit owner authorization. Commit `340c294` matched `origin/main` before the current documentation edits. No local Vercel project link or deployment evidence was found; remote account state was not verified.
+
+### Active one-pass batch — CX-020–021
+
+- **Objective / included tasks:** Establish a protected Vercel deployment (CX-020), then validate and stabilize the hosted public demo (CX-021) as one approved release-candidate pass.
+- **Priority / status / model:** P1 / **WAITING_ON_OWNER** (batch already approved). GPT-6 Sol · Low for host/security gates; GPT-6 Luna · Low for scoped browser checks and fixes. The actual model is recorded when exposed by the runtime.
+- **Dependencies / exact resume trigger:** CX-017–019 local evidence complete. Owner confirms eligibility and sample redistribution permission, creates an All Deployments protected deployment of `340c294`, and provides its URL and deployed SHA. This is necessary external state, not another `proceed` approval.
+- **Implementation boundary:** Owner operates account, terms, billing, DNS, protection and public cutover. Codex may inspect the protected deployment and make focused repository fixes using only the bundled public sample. No patient data, backend, database or new feature scope.
+- **Acceptance / validation:** Verify deployment SHA and access protection; five direct routes and legacy fallback; sample, simulated labels/watermark, expert-box drawing, CSV/PDF; research claims; actual browser request log; narrow/wide layout and constrained-load behavior. Run focused tests, lint and build for any fix and retest its hosted behavior after an owner-operated redeploy. Record any check blocked by preview access separately.
+- **Deliverables / commit:** Hosted evidence and any grouped stabilization fix; update `SESSION.md` and the queue. Suggested title for code changes: `fix: stabilize hosted demo`. If no code changes are needed, no commit is required.
+- **One-pass rule:** The batch is already approved. Perform every eligible CX-020/021 step in one turn after the URL/SHA arrive; pause only for an owner-operated redeploy or a concrete access gate, then continue the same batch when that artifact arrives.
 
 | ID | Status | Milestone | Evidence / gate |
 |---|---|---|---|
 | CX-017 | DONE | Metric provenance audit complete | Conservative treatment accepted by `proceed 017-020` |
 | CX-018 | DONE locally | Align public Metrics and Research claims | Source-backed copy, targeted lint/tests/build and browser rendering passed |
 | CX-019 | DONE locally | End-stage validation and fixes | Five routes, sample, simulated results, annotation, CSV/PDF, narrow layout; limits in readiness note |
-| CX-020 | WAITING_ON_OWNER | Owner-operated protected preview and public release | Eligibility, sample publication, protected preview and explicit deployment gates |
+| CX-020 | WAITING_ON_OWNER | Establish protected Vercel deployment | Owner confirms eligibility/sample permission; supplies protected URL and deployed SHA |
+| CX-021 | PLANNED | Validate and stabilize hosted preview | Already authorized in CX-020–021 batch; starts once protected URL/SHA exist |
+| CX-022 | PROPOSED | Decide on public release | CX-021 passes; owner explicitly approves public access and any DNS/cutover |
+| CX-023 | PROPOSED | Post-release smoke check and handoff | Runs with CX-022 after owner public-release action, if release is approved |
 
 ## How to Use This File
 
-1. Read `AGENTS.md`, `SESSION.md`, Git status, and the selected `READY` task if one exists; then inspect only directly relevant sources/tests.
+1. Read `AGENTS.md`, `SESSION.md`, Git status, and the active batch if one exists; then inspect only directly relevant sources/tests.
 2. Follow the task's bounded scope and route; default to GPT-6 Luna · Low for edits/coding and use GPT-6 Sol · Low or Medium for consequential architecture/security/data judgment. Check model availability when beginning a task.
 3. Record observations separately from inferences. Complete task-specific validation and note checks that could not run.
 4. Record local completion evidence and update `SESSION.md`. Promote a dependent task only when each prerequisite's required evidence exists. Keep hosted and owner acceptance separate.
 5. Update an ADR for a consequential decision. Archive lengthy completed details if the live queue becomes hard to scan. Do not invent tasks when the queue is exhausted.
 6. Give active tasks a suggested, single-line Conventional Commit title in `type: description` form. Omit scopes, second message lines, and footers. Several related tasks may share one actual milestone commit after validation; do not commit automatically or at every handoff. Historical titles remain as recorded.
-7. Keep the current task and two or three outcome-level horizons visible at the top. When a task enters `WAITING_ON_OWNER`, prepare its successor as `PLANNED` with the owner decision as an explicit dependency; later horizons stay `PROPOSED` until scoped against relevant code. If the owner says `passed, proceed 0XX`, treat that as approval of the recorded gate and authorization to start the named task, unless its scope materially differs.
+7. Keep one approved one-pass batch and two future batch horizons visible at the top. At completion, prepare the next batch of related, evidence-based tasks before ending the turn. One `proceed 0XX–0YY` or equivalent approval authorizes every eligible task in that batch; do not ask between tasks. If interrupted by an owner operation or missing artifact, record the exact resumption trigger and keep the rest of the approved batch visible. A URL/evidence trigger does not require another `proceed`. Do not claim unattended execution while no turn is active.
 
 ## Status Legend
 
 - `PROPOSED` — possible work whose scope or approval is not settled.
 - `PLANNED` — accepted sequence, waiting for a named dependency.
-- `READY` — next eligible task with dependencies satisfied; at most one at a time. An owner-decision gate can leave zero ready tasks.
+- `READY` — an eligible task within the active approved batch; several tasks may become ready in sequence as evidence is recorded. An owner gate can leave zero ready tasks.
 - `IN_PROGRESS` — actively being worked.
 - `BLOCKED` — cannot progress until a specific condition changes.
 - `WAITING_ON_OWNER` — local work is complete and a concrete owner review or operation is next.
@@ -323,17 +338,32 @@ CX-017 through CX-019 are complete locally following the owner's `proceed 017-02
 - **Objective and scope:** Exercise the five-route static build with Flask stopped, fix observed release-facing copy, navigation, responsive and annotation defects, and record export evidence.
 - **Priority / status:** P1 / **DONE locally**. **Dependencies:** CX-018 locally complete; owner authorized CX-019 through `proceed 017-020`.
 - **Implementation boundary:** Public frontend only; no hosted backend, data store, account, model, or production deployment.
-- **Acceptance and validation:** [Release readiness](docs/architecture/CX019_CX020_RELEASE_READINESS.md) records browser checks of five public routes, sample/simulation, annotation and CSV/PDF export with Flask stopped. The clipped landing header, incorrect public workflow wording, About placeholders, broken overview anchor, and native image drag were fixed. Targeted lint, 8/8 contract tests, build, narrow-viewport recheck and `git diff --check` passed. Full live request logs, hosted preview and wider responsive checks remain CX-020 gates.
+- **Acceptance and validation:** [Release readiness](docs/architecture/CX019_CX020_RELEASE_READINESS.md) records browser checks of five public routes, sample/simulation, annotation and CSV/PDF export with Flask stopped. The clipped landing header, incorrect public workflow wording, About placeholders, broken overview anchor, and native image drag were fixed. Targeted lint, 8/8 contract tests, build, narrow-viewport recheck and `git diff --check` passed. Full live request logs, hosted preview and wider responsive checks remain CX-021 gates.
 - **Deliverables:** Public frontend fixes and local validation note. **Model / effort:** GPT-6 Luna · Low recommended for scoped work; actual environment exposed GPT-6 Sol for this turn. **Suggested grouped commit:** `fix: align public research demo`.
 
-## CX-020 — Protected preview and public release
+## CX-020 — Establish protected preview
 
-- **Objective and scope:** Have the owner operate a protected Vercel preview of the reviewed static build, collect preview parity evidence, then decide whether to open production access.
-- **Priority / status:** P1 / **WAITING_ON_OWNER**. **Dependencies:** CX-017–019 local evidence complete; owner confirms sample publication and current Hobby eligibility, selects the reviewed repository/branch and connects the account. A preview must exist before hosted checks can be marked complete.
+- **Objective and scope:** Have the owner establish a protected Vercel deployment of the reviewed static build so CX-021 can validate it.
+- **Priority / status:** P1 / **WAITING_ON_OWNER**; owner approved CX-020 on 2026-10-27. **Dependencies:** CX-017–019 local evidence complete; owner confirms sample publication and current Hobby eligibility, selects the reviewed repository/branch and connects the account. A protected deployment must exist before hosted checks can be marked complete.
 - **Implementation boundary:** The owner operates account setup, terms, billing, production deployment, DNS, and final cutover. Codex can review preview evidence and repair observed repository defects. Do not add Flask, Supabase, secrets or real patient data to the static host.
-- **Acceptance criteria:** Protected preview build and commit SHA are recorded; five direct routes and local-only fallback pass; sample/drawing/simulation/CSV/PDF and corrected research claims match local behavior; actual browser request log shows no unexpected backend/image transfer; narrow and wider layout plus constrained-load behavior are acceptable; rollback/withdrawal is ready. Public release requires explicit owner approval after those checks.
-- **Validation:** Use the [readiness checklist](docs/architecture/CX019_CX020_RELEASE_READINESS.md) and [Vercel plan](docs/architecture/CX016_VERCEL_PREVIEW_PLAN.md) on the deployed preview. No Vercel project/link or deployment was found locally, so hosted validation remains open.
-- **Deliverables:** Preview evidence, any focused fixes, and owner release decision. **Model / effort:** GPT-6 Sol · Low for release judgment; GPT-6 Luna · Low for routine checks. **Suggested commit if repository changes are needed:** `docs: prepare public release`.
+- **Acceptance criteria:** Owner confirms sample redistribution permission and Hobby eligibility; imports reviewed commit `340c294` with `client` as root; supplies protected deployment URL and actual SHA; confirms All Deployments authentication blocks an unauthenticated visit. No public access decision is implied.
+- **Validation:** Use the [readiness checklist](docs/architecture/CX019_CX020_RELEASE_READINESS.md) and [Vercel plan](docs/architecture/CX016_VERCEL_PREVIEW_PLAN.md). Set All Deployments as a team default before Git import because importing `main` can create a production deployment. Codex checks supplied deployment evidence without operating the account. No local Vercel project/link was found.
+- **Deliverables:** Protected URL, SHA and owner gate confirmations that immediately start CX-021 within the approved batch. **Model / effort:** GPT-6 Sol · Low for release judgment; GPT-6 Luna · Low for routine checks. **Suggested commit for the current documentation update:** `docs: secure preview release plan`.
+
+## CX-021 — Validate and stabilize the protected preview
+
+- **Objective and scope:** Run the hosted parity pass against the protected deployment, then repair only defects observed there in a grouped, reviewable change.
+- **Priority / status:** P1 / **PLANNED**, already approved in the CX-020–021 batch. **Dependencies:** CX-020 acceptance evidence: protected URL, deployed SHA and owner confirmation of account/sample gates. The supplied URL/SHA automatically promotes this task to `READY`; no separate `proceed` approval is required.
+- **Implementation boundary:** Read-only hosted checks and focused frontend fixes. Use only the bundled public sample. Do not change account, billing, DNS, deployment protection, production access, backend services or data stores.
+- **Acceptance criteria:** Verify exact SHA and protection; open all five showcase routes directly and through navigation; check legacy route fallback; exercise sample loading, simulated findings, expert box drawing, CSV/PDF export and disclaimers; inspect actual request log for backend/image transfer; review narrow and wider layout and constrained-load behavior. Record failures and retest each fix.
+- **Validation:** Browser and network evidence at the hosted boundary, focused tests/lint/build for any code fix, and comparison with [CX-019 local evidence](docs/architecture/CX019_CX020_RELEASE_READINESS.md). A passing preview checklist is required before CX-022.
+- **Deliverables:** Concise preview evidence, any focused repairs, updated handoff and release recommendation. **Model / effort:** GPT-6 Luna · Low for checks/fixes; GPT-6 Sol · Low only for security/release judgment. **Suggested commit if fixes are needed:** `fix: stabilize hosted demo`.
+
+## CX-022–023 — Public release and post-release check (future batch)
+
+- **CX-022 / PROPOSED:** After CX-021 passes, the owner decides whether to remove All Deployments protection, select a public domain, and accept the first-release withdrawal plan. Account, DNS and cutover remain owner-operated; public promotion requires explicit owner authorization.
+- **CX-023 / PROPOSED:** If the owner releases the site, check public routes, bundled sample, research labels and basic asset loading on the actual production URL, then record release/withdrawal evidence and the next maintenance horizon. Do not invent a broader product backlog from this release step.
+- **One-pass boundary:** The owner release action is the batch's explicit gate; Codex performs the post-release check in the same approved release pass once the production URL is available. Suggested grouped title if documentation changes: `docs: record public release`.
 
 ## Queue rule
 

@@ -1,114 +1,72 @@
 # CXRaide 2.0
 
-CXRaide is currently a public **research demo**, not a clinical service. Hosted results are simulated; the separately downloaded real models run locally. Do not use identifiable patient images or reports for the public showcase. The radiologist sign-in is a future concept, and the present development login is not production identity.
+CXRaide is currently a public **research demo**, not a clinical service. Results in the web app are simulated; the separately downloaded real models run through a local API with no screen of its own. Do not use identifiable patient images or reports for the public showcase. Radiologist sign-in is a future concept; there is no login.
 
 For the current scope and modernization work, start with [requirements](REQUIREMENTS.md), [architecture](docs/architecture/ARCHITECTURE.md), [decisions](docs/architecture/DECISIONS.md), and the [active task queue](PROJECT_TASKS.md). Setup instructions below describe the existing local application.
 
 Automatic Chest X-Ray Pattern Annotation and Classification.
 
-CXRaide 2.0 is a local-first research application with a Vue/Vite frontend and a Flask backend. The backend provides local JWT-style development login and chest X-ray model inference endpoints. Database integration is intentionally disabled for now and will be redesigned later.
+The web app is a static Vue/Vite site and needs no backend. A small Flask API serves the real models for local research. There is no database.
 
 ## Project Structure
 
 ```text
-client/   Vue 3 + Vite frontend
-server/   Flask backend and model inference service
+client/   Vue 3 + Vite web app (landing, demo, study, metrics, about)
+server/   Flask API for local model inference
 ```
 
-## Local Development
-
-### Backend
-
-```powershell
-.\run_backend.ps1
-```
-
-Manual setup:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r server\requirements.txt
-$env:PORT="5000"
-$env:FRONTEND_URL="http://localhost:5173"
-$env:SECRET_KEY="local-dev-secret-change-me"
-$env:USE_MOCK_MODELS="true"
-$env:ALLOW_DEV_LOGIN="true"
-cd server
-flask run --host=0.0.0.0 --port=5000 --reload
-```
-
-The backend will run at `http://localhost:5000`.
-
-### Frontend
+## Web app
 
 ```powershell
 .\run_frontend.ps1
 ```
 
-Manual setup:
+Or manually:
 
 ```powershell
 cd client
 npm install
-$env:VITE_API_BASE_URL="http://localhost:5000"
 npm run dev
 ```
 
-The frontend will run at `http://localhost:5173`.
+It runs at `http://localhost:5173`.
 
-## Environment Variables
+## Research API (optional)
 
-Frontend (`client/.env`):
-
-```text
-VITE_API_BASE_URL=http://localhost:5000
+```powershell
+.\run_backend.ps1
 ```
 
-Backend (`server/.env` or shell):
+It runs at `http://localhost:5000`, has no sign-in, and listens on this machine only. Routes:
 
-```text
-PORT=5000
-FRONTEND_URL=http://localhost:5173
-SECRET_KEY=local-dev-secret-change-me
-USE_MOCK_MODELS=true
-ALLOW_DEV_LOGIN=true
+| Route | Purpose |
+|---|---|
+| `GET /health` | Server is up |
+| `GET /api/model-status` | Whether the models are ready, and why not |
+| `GET /api/loading-status` | Uptime, memory and model files present |
+| `POST /api/predict` | Form field `image`; optional `model_type=it2` |
+
+Predictions need PyTorch and both model files. Without them `/api/predict` returns an error; it never makes results up.
+
+```powershell
+pip install -r server\requirements.local.txt
 ```
-
-For real local model inference, place model files in `server/models/` and set:
-
-```text
-USE_MOCK_MODELS=false
-```
-
-Expected model filenames:
 
 ```text
 server/models/IT2_model_epoch_300.pth
 server/models/IT3_model_epoch_260.pth
 ```
 
-Install real model extras only when needed:
+## Tests
 
 ```powershell
-pip install -r server\requirements.local.txt
+node --test client\tests\demo-contract.test.cjs
 ```
 
-## Vercel Frontend Deployment
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s server\tests
+```
 
-The frontend is Vercel-ready. Deploy the `client/` folder as the Vercel project.
+## Vercel deployment
 
-Vercel settings:
-
-- Framework preset: Vite
-- Build command: `npm run build`
-- Output directory: `dist`
-- Environment variable: `VITE_API_BASE_URL=https://your-future-backend-url.com`
-
-The Flask/Python backend includes image processing and optional PyTorch model inference. It should remain a separate backend/model service for now rather than being forced into Vercel serverless functions.
-
-## Database Status
-
-No external database or cloud identity provider is active. Login is a local development placeholder that issues a short-lived JWT when `ALLOW_DEV_LOGIN=true`.
-
-TODO: Database-backed users, access control, image assignments, and annotation persistence will be redesigned later.
+Deploy the `client/` folder as the Vercel project: framework Vite, build command `npm run build`, output `dist`. It needs no environment variables.

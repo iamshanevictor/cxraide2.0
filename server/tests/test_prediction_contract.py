@@ -1,178 +1,114 @@
-"""Characterize the prediction route without Flask, Pillow, Torch or model weights.
+"""Route tests with stand-ins for the trained models; no Torch or weights needed."""
 
-The route function is loaded from its AST and supplied synthetic boundary doubles.
-This tests route decisions, not image decoding, real inference or Flask integration.
-"""
-
-import ast
 import base64
-import contextlib
 import io
 from pathlib import Path
+import sys
 import unittest
+from unittest import mock
+
+from PIL import Image
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import app as server  # noqa: E402
+import model_service  # noqa: E402
+
+FINDING = {"boxes": [1, 2, 10, 20], "label": "Cardiomegaly", "score": 0.7}
 
 
-ROUTE_SOURCE = Path(__file__).resolve().parents[1] / "model_service.py"
-
-
-class SyntheticImage:
-    mode = "RGB"
-
-    def copy(self):
-        return self
-
-    def save(self, buffer, format):
-        assert format == "PNG"
-        buffer.write(b"synthetic-png")
-
-
-class SyntheticImageModule:
-    @staticmethod
-    def open(_):
-        return SyntheticImage()
-
-
-class SyntheticTensor:
+class FakeTensor:
     def unsqueeze(self, dimension):
-        assert dimension == 0
         return self
 
 
-class SyntheticFile:
-    filename = "synthetic.png"
-
-    @staticmethod
-    def read():
-        return b"synthetic-input"
-
-
-class SyntheticRequest:
-    method = "POST"
-
-    def __init__(self, model_type):
-        self.files = {"image": SyntheticFile()}
-        self.form = {"model_type": model_type}
+def upload(width=64, height=64, **fields):
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), "white").save(buffer, "PNG")
+    buffer.seek(0)
+    return {"image": (buffer, "synthetic.png"), **fields}
 
 
-class SyntheticModel:
-    def __init__(self):
-        self.calls = 0
-
-    def __call__(self, _):
-        self.calls += 1
-        return [{"boxes": [], "scores": [], "labels": []}]
+def decode(data_url):
+    return Image.open(io.BytesIO(base64.b64decode(data_url.split(",", 1)[1])))
 
 
-class QuietLogger:
-    def __getattr__(self, _):
-        return lambda *args, **kwargs: None
+class RouteTests(unittest.TestCase):
+    def setUp(self):
+        self.client = server.app.test_client()
+
+    def with_models(self, **replacements):
+        stand_ins = {
+            "get_model": lambda: (object(), object()),
+            "transform": lambda _: FakeTensor(),
+            "predict": lambda _: [FINDING],
+            "predict_it2_only": lambda _: [],
+        }
+        stand_ins.update(replacements)
+        return mock.patch.multiple(model_service, **stand_ins)
+
+    def post(self, data):
+        return self.client.post("/api/predict", data=data, content_type="multipart/form-data")
+
+    def test_missing_models_give_a_clear_error_and_no_predictions(self):
+        with mock.patch.multiple(model_service, torch_available=False, model_it2=None, model_it3=None):
+            response = self.post(upload())
+            status = self.client.get("/api/model-status").get_json()
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("PyTorch is not installed", response.get_json()["error"])
+        self.assertNotIn("predictions", response.get_json())
+        self.assertEqual(status["status"], "unavailable")
+        self.assertIn("PyTorch", status["reason"])
+
+    def test_images_are_fitted_to_the_model_square_without_stretching(self):
+        with self.with_models():
+            body = self.post(upload(width=200, height=100)).get_json()
+        self.assertEqual(body["predictions"], [FINDING])
+        image = decode(body["clean_image"])
+        self.assertEqual(image.size, (512, 512))
+        self.assertEqual(image.getpixel((256, 10)), (0, 0, 0))
+        self.assertEqual(image.getpixel((256, 256)), (255, 255, 255))
+
+    def test_it2_request_uses_only_the_it2_model(self):
+        with self.with_models():
+            body = self.post(upload(model_type="it2")).get_json()
+        self.assertEqual(body["predictions"], [])
+        self.assertEqual(body["model_used"], "it2")
+
+    def test_a_failed_model_run_is_an_error_not_an_empty_result(self):
+        def fail(_):
+            raise RuntimeError("secret detail")
+
+        with self.with_models(predict=fail):
+            response = self.post(upload())
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("secret detail", response.get_data(as_text=True))
+        self.assertNotIn("predictions", response.get_json())
+
+    def test_bad_uploads_are_rejected(self):
+        with self.with_models():
+            self.assertEqual(self.post({}).status_code, 400)
+            self.assertEqual(self.post({"image": (io.BytesIO(b"not an image"), "x.png")}).status_code, 400)
+
+    def test_removed_routes_are_gone(self):
+        for path in ("/login", "/check-session", "/admin/reset-password", "/predict", "/model-status"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.post(path).status_code, 404)
+
+    def test_health_and_loading_status_do_not_list_server_paths(self):
+        self.assertEqual(self.client.get("/health").get_json(), {"status": "healthy"})
+        body = self.client.get("/api/loading-status").get_json()
+        self.assertNotIn("python_path", body)
 
 
-def load_function(name, globals_for_route):
-    """Execute an unchanged route function without importing unavailable packages."""
-    module = ast.parse(ROUTE_SOURCE.read_text(encoding="utf-8"))
-    route = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == name)
-    route.decorator_list = []
-    namespace = dict(globals_for_route)
-    exec(compile(ast.Module(body=[route], type_ignores=[]), str(ROUTE_SOURCE), "exec"), namespace)
-    return namespace[name]
-
-
-class PredictionContractTests(unittest.TestCase):
-    def route_for(self, model_type, torch_available=True):
-        requested_it2 = SyntheticModel()
-        combined_calls = []
-        combined_result = [{"boxes": [1, 2, 10, 20], "label": "Cardiomegaly", "score": 0.7}]
-
-        def combined_predict(_):
-            combined_calls.append(True)
-            return combined_result
-
-        route = load_function("predict_image", {
-            "request": SyntheticRequest(model_type),
-            "logger": QuietLogger(),
-            "torch_available": torch_available,
-            "jsonify": lambda data: data,
-            "get_model": lambda: (requested_it2, SyntheticModel()),
-            "model_loading": False,
-            "Image": SyntheticImageModule,
-            "io": io,
-            "transform": lambda _: SyntheticTensor(),
-            "torch_no_grad": contextlib.nullcontext,
-            "apply_nms": lambda _, iou_threshold: {"boxes": [], "scores": [], "labels": []},
-            "predict": combined_predict,
-            "draw_predictions_on_image": lambda image, _: image,
-            "base64": base64,
-            "time": __import__("time"),
-        })
-        return route, requested_it2, combined_calls
-
-    def test_mock_config_without_torch_returns_pytorch_error_before_image_processing(self):
-        route, _, combined_calls = self.route_for("CXR-IT3", torch_available=False)
-        response, status = route()
-        self.assertEqual(status, 500)
-        self.assertIn("PyTorch is not installed", response["error"])
-        self.assertEqual(combined_calls, [])
-
-    def test_ui_it2_and_it3_values_both_use_combined_predictions(self):
-        for selected in ("CXR-IT2", "CXR-IT3"):
-            with self.subTest(selected=selected):
-                route, it2, combined_calls = self.route_for(selected)
-                response = route()
-                self.assertEqual(response["model_used"], selected.lower())
-                self.assertEqual(response["predictions"][0]["label"], "Cardiomegaly")
-                self.assertEqual(it2.calls, 0)
-                self.assertEqual(len(combined_calls), 1)
-                self.assertNotIn("simulation_source", response)
-                self.assertTrue(response["annotated_image"].startswith("data:image/png;base64,"))
-
-    def test_even_exact_it2_request_is_overwritten_by_combined_predictions(self):
-        route, it2, combined_calls = self.route_for("it2")
-        response = route()
-        self.assertEqual(it2.calls, 1)
-        self.assertEqual(len(combined_calls), 1)
-        self.assertEqual(response["predictions"][0]["label"], "Cardiomegaly")
-
-    def test_model_status_distinguishes_mock_and_real_model_objects(self):
-        for mock in (True, False):
-            with self.subTest(mock=mock):
-                model = type("SyntheticModel", (), {"is_mock": True})() if mock else object()
-                status = load_function("model_status", {
-                    "request": SyntheticRequest("combined"),
-                    "logger": QuietLogger(),
-                    "jsonify": lambda data: data,
-                    "os": type("Environment", (), {"environ": {"USE_MOCK_MODELS": str(mock)}}),
-                    "get_models": lambda: {},
-                    "model_it2": model,
-                    "model_it3": model,
-                    "model_loading": False,
-                    "torch_available": not mock,
-                    "classes_it2": range(9),
-                    "classes_it3": range(6),
-                })()
-                expected = "mock" if mock else "real"
-                self.assertEqual(status["model_status"]["IT2"]["type"], expected)
-                self.assertEqual(status["model_status"]["IT3"]["type"], expected)
-                self.assertEqual(status["using_mock_models"], mock)
-
-    def test_model_status_explanation_follows_environment_even_if_object_is_mock(self):
-        model = type("SyntheticMock", (), {"is_mock": True})()
-        status = load_function("model_status", {
-            "request": SyntheticRequest("combined"),
-            "logger": QuietLogger(),
-            "jsonify": lambda data: data,
-            "os": type("Environment", (), {"environ": {"USE_MOCK_MODELS": "false"}}),
-            "get_models": lambda: {},
-            "model_it2": model,
-            "model_it3": model,
-            "model_loading": False,
-            "torch_available": True,
-            "classes_it2": range(9),
-            "classes_it3": range(6),
-        })()
-        self.assertEqual(status["model_status"]["IT2"]["type"], "mock")
-        self.assertFalse(status["using_mock_models"])
-        self.assertIn("actual trained PyTorch models", status["explanation"])
+class ModelLoadingTests(unittest.TestCase):
+    def test_unloadable_weights_are_reported(self):
+        with mock.patch.multiple(model_service, torch_available=True, model_it2=None, model_it3=None,
+                                 model_load_error=None, load_specific_model=lambda *_: None), \
+                mock.patch.object(model_service.os.path, "exists", lambda _: True):
+            self.assertEqual(model_service.get_model(), (None, None))
+            self.assertIn("could not be loaded", model_service.unavailable_reason())
 
 
 if __name__ == "__main__":

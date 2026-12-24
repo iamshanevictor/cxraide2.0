@@ -3,11 +3,11 @@ const presetFindings = Object.freeze([
   Object.freeze({ class: "Pleural effusion", box: Object.freeze([80, 250, 150, 400]) }),
 ]);
 
-function createDemoPredictions() {
+function createSimulatedFindings() {
   return {
     source: "browser-simulation",
     scenario: "public-cxr-sample",
-    predictions: presetFindings.map((finding) => ({
+    findings: presetFindings.map((finding) => ({
       class: finding.class,
       box: [...finding.box],
       source: "browser-simulation",
@@ -16,4 +16,4 @@ function createDemoPredictions() {
   };
 }
 
-export default { createDemoPredictions };
+export default { createSimulatedFindings };

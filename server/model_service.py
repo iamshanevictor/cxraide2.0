@@ -7,7 +7,6 @@ import base64
 import io
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 import gc
-import sys
 
 # Initialize logger
 logger = logging.getLogger(__name__)
@@ -15,8 +14,11 @@ logger = logging.getLogger(__name__)
 model_bp = Blueprint('model', __name__)
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), 'models')
+IT2_FILE = 'IT2_model_epoch_300.pth'
+IT3_FILE = 'IT3_model_epoch_260.pth'
+INPUT_SIZE = 512
 
-# Try importing torch, but provide fallbacks if it fails
+# PyTorch is optional to install, but nothing is predicted without it.
 torch_available = False
 try:
     import torch
@@ -24,37 +26,9 @@ try:
     from torchvision import transforms
     from torchvision.ops import nms
     torch_available = True
-    logger.info("PyTorch successfully imported")
-    
-    # Log PyTorch version for debugging
-    logger.info(f"PyTorch version: {torch.__version__}")
-    
-    # Log whether CUDA is available
-    cuda_available = torch.cuda.is_available() if hasattr(torch, 'cuda') else False
-    logger.info(f"CUDA available: {cuda_available}")
-    
+    logger.info(f"PyTorch {torch.__version__} imported")
 except ImportError as e:
-    logger.warning(f"PyTorch import failed: {str(e)} - using minimal implementation instead")
-    
-    # Look for the reason why import failed
-    try:
-        import importlib.util
-        torch_spec = importlib.util.find_spec("torch")
-        if torch_spec is None:
-            logger.warning("PyTorch package is not installed")
-        else:
-            logger.warning("PyTorch package exists but cannot be imported - might be a dependency issue")
-    except:
-        pass
-        
-    # Define minimal tensor class for mock implementation
-    class MockTensor:
-        def __init__(self, data):
-            self.data = data
-        def tolist(self):
-            return self.data
-        def item(self):
-            return self.data[0] if isinstance(self.data, list) else self.data
+    logger.warning(f"PyTorch is not available: {e}")
 
 # Class dictionaries for IT2 and IT3 models
 classes_it2 = {
@@ -86,30 +60,20 @@ it2_only_classes = set(classes_it2.keys()) - common_classes
 classes_it2_reverse = {v: k for k, v in classes_it2.items()}
 classes_it3_reverse = {v: k for k, v in classes_it3.items()}
 
-# Transform pipeline - original code used 512x512
+transform = None
 if torch_available:
     transform = transforms.Compose([
-        transforms.Resize((512, 512)),
+        transforms.Resize((INPUT_SIZE, INPUT_SIZE)),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     ])
-else:
-    # Fallback transform function that doesn't require torchvision
-    # This should never be used in production!
-    def transform(image):
-        """Simple transform function that resizes the image"""
-        logger.critical("Using fallback transform function - THIS WILL NOT WORK PROPERLY!")
-        # Resize image to 512x512
-        resized_image = image.resize((512, 512))
-        return resized_image
 
-# Load model
 model_it2 = None  # IT2 model with 9 classes
 model_it3 = None  # IT3 model with 6 classes
-model_loading = False
+model_load_error = None
 model_load_lock = threading.Lock()
 
-# Colors for different classes (hex values - matching the client side)
+# Box colours for the annotated image
 class_colors = {
     'Cardiomegaly': (239, 68, 68),          # Red #ef4444
     'Pleural thickening': (139, 92, 246),   # Purple #8b5cf6
@@ -123,458 +87,53 @@ class_colors = {
     'default': (59, 130, 246)               # Default Blue #3b82f6
 }
 
-# Fallback lightweight model that doesn't rely on PyTorch
-class LightweightModel:
-    """A lightweight model implementation that doesn't need PyTorch"""
-    
-    def __init__(self, model_type="IT3"):
-        self.model_type = model_type
-        self.is_mock = True
-        
-        # Define typical findings for CXR abnormalities with realistic positions
-        # Format: [x1, y1, x2, y2] coordinates in 512x512 image space
-        self.common_findings = {
-            'Cardiomegaly': {
-                'boxes': [[180, 150, 340, 300]],  # Heart region
-                'score_range': [0.75, 0.95]
-            },
-            'Pleural thickening': {
-                'boxes': [[100, 150, 170, 350], [350, 150, 420, 350]],  # Left and right pleural regions
-                'score_range': [0.65, 0.85]
-            },
-            'Pulmonary fibrosis': {
-                'boxes': [[150, 100, 250, 200], [270, 100, 370, 200]],  # Lung fields
-                'score_range': [0.70, 0.90]
-            },
-            'Pleural effusion': {
-                'boxes': [[80, 250, 150, 400], [370, 250, 440, 400]],  # Lower pleural spaces
-                'score_range': [0.72, 0.92]
-            },
-            'Nodule/Mass': {
-                'boxes': [[150, 120, 190, 160], [300, 140, 340, 180], [220, 200, 260, 240]],  # Various lung regions
-                'score_range': [0.60, 0.80]
-            },
-            'Infiltration': {
-                'boxes': [[120, 120, 220, 220], [300, 120, 400, 220]],  # Upper lung fields
-                'score_range': [0.68, 0.88]
-            },
-            'Consolidation': {
-                'boxes': [[120, 220, 220, 320], [300, 220, 400, 320]],  # Lower lung fields
-                'score_range': [0.63, 0.83]
-            },
-            'Atelectasis': {
-                'boxes': [[100, 150, 200, 350], [320, 150, 420, 350]],  # Lung bases
-                'score_range': [0.67, 0.87]
-            },
-            'Pneumothorax': {
-                'boxes': [[50, 100, 120, 300], [400, 100, 470, 300]],  # Peripheral lung regions
-                'score_range': [0.73, 0.93]
-            }
-        }
-        
-        logger.info(f"Initializing lightweight {model_type} model for mock predictions")
-        
-    def __call__(self, image_tensor):
-        """Generate realistic mock detections based on image characteristics"""
-        logger.info(f"Generating mock detections using lightweight {self.model_type} model")
-        
-        # Select which classes to use based on model type
-        if self.model_type == "IT2":
-            class_mapping = classes_it2
-            reverse_mapping = classes_it2_reverse
-            # IT2 has all 9 classes
-            available_classes = list(self.common_findings.keys())
-        else:  # IT3
-            class_mapping = classes_it3
-            reverse_mapping = classes_it3_reverse
-            # IT3 has only 6 classes
-            available_classes = list(classes_it3.keys())
-        
-        # Try to extract image characteristics for more realistic variations
-        try:
-            # Determine image factor based on tensor or PIL image
-            if hasattr(image_tensor, 'mean') and callable(getattr(image_tensor, 'mean')):
-                # For PyTorch tensors
-                image_factor = min(max(image_tensor.mean().item(), 0.1), 0.9)
-            elif hasattr(image_tensor, 'size'):
-                # For PIL images
-                image = image_tensor
-                # Get average brightness as a factor
-                if hasattr(image, 'convert'):
-                    gray_image = image.convert('L')
-                    avg_brightness = sum(gray_image.getdata()) / (gray_image.width * gray_image.height) / 255
-                    image_factor = min(max(avg_brightness, 0.1), 0.9)
-                else:
-                    image_factor = 0.5
-            else:
-                image_factor = 0.5
-                
-            logger.info(f"Image characteristics factor: {image_factor:.4f}")
-            
-            # Generate random number of findings based on image factor
-            # More abnormal images (lower factor) tend to have more findings
-            import random
-            random.seed(int(image_factor * 1000))  # Seed for reproducibility but varies by image
-            
-            # Decide how many findings to show (1-4)
-            num_findings = random.randint(1, min(4, len(available_classes)))
-            
-            # Select which classes to show
-            selected_classes = random.sample(available_classes, num_findings)
-            
-            # Create boxes, scores and labels for the selected findings
-            boxes = []
-            scores = []
-            labels = []
-            
-            for class_name in selected_classes:
-                # Skip if class not in model's capability
-                if class_name not in class_mapping:
-                    continue
-                    
-                # Get class details
-                class_id = class_mapping[class_name]
-                class_info = self.common_findings[class_name]
-                
-                # Select a random box for this finding
-                box_idx = random.randint(0, len(class_info['boxes']) - 1)
-                box = class_info['boxes'][box_idx]
-                
-                # Add random variation to box coordinates (±10%)
-                variation = 0.1
-                box = [
-                    max(0, box[0] * (1 - variation * random.random())),
-                    max(0, box[1] * (1 - variation * random.random())),
-                    min(512, box[2] * (1 + variation * random.random())),
-                    min(512, box[3] * (1 + variation * random.random()))
-                ]
-                
-                # Generate score within the specified range
-                min_score, max_score = class_info['score_range']
-                score = min_score + random.random() * (max_score - min_score)
-                
-                # Add to results
-                boxes.append(box)
-                scores.append(score)
-                labels.append(class_id)
-            
-            # Create mock tensor or regular list based on torch availability
-            if torch_available:
-                return [{
-                    'boxes': torch.tensor(boxes),
-                    'scores': torch.tensor(scores),
-                    'labels': torch.tensor(labels)
-                }]
-            else:
-                return [{
-                    'boxes': [MockTensor(box) for box in boxes],
-                    'scores': [MockTensor(score) for score in scores],
-                    'labels': [MockTensor(label) for label in labels]
-                }]
-                
-        except Exception as e:
-            logger.error(f"Error generating dynamic predictions: {str(e)}")
-            # Fall back to fixed predictions
-            if torch_available:
-                return [{
-                    'boxes': torch.tensor([
-                        [100.0, 150.0, 300.0, 350.0],  # Nodule
-                        [200.0, 100.0, 450.0, 350.0],  # Cardiomegaly 
-                        [50.0, 300.0, 150.0, 400.0]    # Effusion
-                    ]),
-                    'scores': torch.tensor([0.87, 0.92, 0.78]),
-                    'labels': torch.tensor([5, 1, 4])  # Corresponding to classes
-                }]
-            else:
-                return [{
-                    'boxes': [
-                        MockTensor([100.0, 150.0, 300.0, 350.0]),  # Nodule
-                        MockTensor([200.0, 100.0, 450.0, 350.0]),  # Cardiomegaly 
-                        MockTensor([50.0, 300.0, 150.0, 400.0])    # Effusion
-                    ],
-                    'scores': [
-                        MockTensor(0.87), 
-                        MockTensor(0.92), 
-                        MockTensor(0.78)
-                    ],
-                    'labels': [
-                        MockTensor(5), 
-                        MockTensor(1), 
-                        MockTensor(4)
-                    ]  # Corresponding to classes
-                }]
-    
-    def eval(self):
-        """Set model to evaluation mode"""
-        return self
+def unavailable_reason():
+    """Why predictions cannot run, or None when the models can be used."""
+    if not torch_available:
+        return "PyTorch is not installed. Install server/requirements.local.txt."
+    missing = [name for name in (IT2_FILE, IT3_FILE) if not os.path.exists(os.path.join(MODEL_DIR, name))]
+    if missing:
+        return "Missing model files in server/models: " + ", ".join(missing)
+    return model_load_error
 
-def load_model_in_background():
-    """Load both IT2 and IT3 models in a background thread"""
-    global model_it2, model_it3, model_loading
-    
-    try:
-        # Check if we should use mock models based on environment variable
-        use_mock = os.environ.get('USE_MOCK_MODELS', 'False').lower() == 'true'
-        
-        # Log the current working directory for debugging
-        logger.info(f"Current working directory: {os.getcwd()}")
-        
-        logger.info(f"Environment: local, USE_MOCK_MODELS={use_mock}, PyTorch available={torch_available}")
-        
-        # If PyTorch is not available, log critical error
-        if not torch_available:
-            logger.critical("PyTorch not available. Models cannot be loaded! Install torch and torchvision!")
-            logger.critical("Edit requirements.txt to uncomment torch and torchvision, then run 'pip install -r requirements.txt'")
-            # Fall back to mock models
-            logger.info("Falling back to mock models since PyTorch is not available")
-            use_mock = True
-        
-        # If USE_MOCK_MODELS is True, use lightweight mock models regardless of file existence
-        if use_mock:
-            logger.info("Using mock models as specified by environment configuration")
-            model_it2 = LightweightModel("IT2")
-            model_it3 = LightweightModel("IT3")
-            model_loading = False
-            logger.info("Mock models loaded successfully")
-            return
-        
-        # Attempt to load real models
-        logger.info("Starting background model loading for real models...")
-        start_time = time.time()
-        
-        # Force garbage collection before loading models
-        gc.collect()
-        
-        # Log memory usage (if psutil is available)
-        try:
-            import psutil
-            process = psutil.Process(os.getpid())
-            logger.info(f"Memory usage before model loading: {process.memory_info().rss / 1024 / 1024:.2f} MB")
-        except ImportError:
-            logger.info("psutil not available for memory monitoring")
-        
-        # Check for model files before trying to load them
-        it2_path = os.path.join(MODEL_DIR, 'IT2_model_epoch_300.pth')
-        it3_path = os.path.join(MODEL_DIR, 'IT3_model_epoch_260.pth')
-        
-        if not os.path.exists(it2_path):
-            logger.warning(f"IT2 model file not found at: {it2_path}")
-        else:
-            logger.info(f"Found IT2 model file at: {it2_path} ({os.path.getsize(it2_path) / (1024*1024):.1f} MB)")
-            
-        if not os.path.exists(it3_path):
-            logger.warning(f"IT3 model file not found at: {it3_path}")
-        else:
-            logger.info(f"Found IT3 model file at: {it3_path} ({os.path.getsize(it3_path) / (1024*1024):.1f} MB)")
-        
-        # Load IT2 model (9 classes)
-        model_it2 = load_specific_model('IT2_model_epoch_300.pth', 'IT2')
-        
-        # Load IT3 model (6 classes)
-        model_it3 = load_specific_model('IT3_model_epoch_260.pth', 'IT3')
-        
-        # Check if either model failed to load
-        if model_it2 is None and model_it3 is None:
-            logger.critical("Both models failed to load - falling back to mock models!")
-            model_it2 = LightweightModel("IT2")
-            model_it3 = LightweightModel("IT3")
-        elif model_it2 is None:
-            logger.warning("IT2 model failed to load - using mock model for IT2")
-            model_it2 = LightweightModel("IT2")
-        elif model_it3 is None:
-            logger.warning("IT3 model failed to load - using mock model for IT3")
-            model_it3 = LightweightModel("IT3")
-        else:
-            logger.info("Both models loaded successfully")
-            
-        # Get memory usage after loading
-        try:
-            if 'psutil' in sys.modules:
-                logger.info(f"Memory usage after model loading: {process.memory_info().rss / 1024 / 1024:.2f} MB")
-        except Exception as e:
-            logger.warning(f"Error getting memory info: {str(e)}")
-        
-        elapsed = time.time() - start_time
-        logger.info(f"Models loaded successfully in {elapsed:.2f} seconds")
-    except Exception as e:
-        logger.critical(f"Failed to load models in background: {str(e)}", exc_info=True)
-        logger.critical("Model loading failed - falling back to mock models!")
-        model_it2 = LightweightModel("IT2")
-        model_it3 = LightweightModel("IT3")
-    finally:
-        model_loading = False
 
 def load_specific_model(model_filename, model_identifier):
-    """Load a specific model file with error handling"""
-    logger.info(f"Loading {model_identifier} model...")
-
+    """Load one trained model file, or return None if it cannot be loaded."""
+    model_path = os.path.join(MODEL_DIR, model_filename)
     try:
-        if os.environ.get('USE_MOCK_MODELS', 'False').lower() == 'true':
-            logger.info(f"Skipping real {model_identifier} model load due to USE_MOCK_MODELS flag")
-            return None
-
-        if not torch_available:
-            logger.warning(f"PyTorch unavailable; cannot load {model_identifier} model")
-            return None
-
-        # Initialize architecture without downloading pretrained weights
-        logger.info(f"Creating {model_identifier} model architecture without external weight downloads...")
-        temp_model = models.detection.ssd300_vgg16(weights=None)
-
-        possible_paths = [
-            os.path.join(MODEL_DIR, model_filename),
-            model_filename,
-            os.path.join(os.path.dirname(__file__), model_filename),
-            os.path.join(os.path.dirname(os.path.dirname(__file__)), model_filename),
-            os.path.join(os.path.dirname(os.path.dirname(__file__)), 'server', model_filename),
-        ]
-
-        model_path = next((path for path in possible_paths if os.path.exists(path)), None)
-
-        if not model_path:
-            logger.critical(f"{model_identifier} model file not found in expected locations; falling back to mock model")
-            logger.critical(f"Searched paths: {possible_paths}")
-            return None
-
-        file_size_mb = os.path.getsize(model_path) / (1024 * 1024)
-        logger.info(f"Loading {model_identifier} model weights from {model_path} (Size: {file_size_mb:.2f} MB)...")
-
-        device = torch.device('cpu')
-        state_dict = torch.load(model_path, map_location=device)
-
-        if hasattr(torch, 'cuda') and torch.cuda.is_available():
-            torch.cuda.empty_cache()
-
-        temp_model.load_state_dict(state_dict)
-
+        logger.info(f"Loading {model_identifier} weights from {model_path}")
+        model = models.detection.ssd300_vgg16(weights=None)
+        state_dict = torch.load(model_path, map_location=torch.device('cpu'))
+        model.load_state_dict(state_dict)
         del state_dict
         gc.collect()
-
-        temp_model.eval()
-
-        logger.info(f"{model_identifier} model loaded successfully")
-        return temp_model
-
+        model.eval()
+        return model
     except Exception as e:
-        logger.critical(f"Failed to load {model_identifier} model: {str(e)}", exc_info=True)
+        logger.critical(f"Failed to load {model_identifier} model: {e}", exc_info=True)
         return None
 
-class MockModel:
-    """A mock model class that returns fixed predictions - THIS SHOULD NEVER BE USED IN PRODUCTION"""
-    
-    def __init__(self):
-        self.mock_type = "emergency_fallback"
-        logger.critical("EMERGENCY FALLBACK: Using mock model - PREDICTIONS WILL NOT BE REAL!")
-        logger.critical("Install PyTorch and ensure model file exists at the correct location")
-    
-    def __call__(self, input_tensor):
-        """Return mock predictions when the model is called"""
-        logger.critical("WARNING: Using mock predictions instead of real model!")
-        
-        # Create demo predictions with fixed but realistic values
-        if torch_available:
-            # Use real torch tensors if available
-            return [{
-                'boxes': torch.tensor([
-                    [100.0, 150.0, 300.0, 350.0],  # Nodule
-                    [200.0, 100.0, 450.0, 350.0],  # Cardiomegaly 
-                    [50.0, 300.0, 150.0, 400.0]    # Effusion
-                ]),
-                'scores': torch.tensor([0.87, 0.92, 0.78]),
-                'labels': torch.tensor([5, 1, 4])  # Corresponding to classes
-            }]
-        else:
-            return [{
-                'boxes': [
-                    MockTensor([100.0, 150.0, 300.0, 350.0]),  # Nodule
-                    MockTensor([200.0, 100.0, 450.0, 350.0]),  # Cardiomegaly 
-                    MockTensor([50.0, 300.0, 150.0, 400.0])    # Effusion
-                ],
-                'scores': [
-                    MockTensor(0.87), 
-                    MockTensor(0.92), 
-                    MockTensor(0.78)
-                ],
-                'labels': [
-                    MockTensor(5), 
-                    MockTensor(1), 
-                    MockTensor(4)
-                ]  # Corresponding to classes
-            }]
-    
-    def eval(self):
-        """Mock eval method"""
-        return self
 
 def get_model():
-    """Get or load the model as needed"""
-    global model_it2, model_it3, model_loading
-    
-    # Return immediately if models are already loaded
-    if model_it2 is not None and model_it3 is not None:
-        return model_it2, model_it3
-    # Return immediately if models are loaded
-    if model_it2 is not None and model_it3 is not None:
-        return model_it2, model_it3
-    
-    # Try to acquire the lock to load the models
+    """Return the (IT2, IT3) models, loading them once, or (None, None) if unavailable."""
+    global model_it2, model_it3, model_load_error
+
     with model_load_lock:
-        # Check again in case another thread loaded the models while we were waiting
         if model_it2 is not None and model_it3 is not None:
             return model_it2, model_it3
-        
-        # Don't start multiple loading processes
-        if model_loading:
-            logger.info("Models are currently loading, waiting...")
+        if not torch_available or not all(
+                os.path.exists(os.path.join(MODEL_DIR, name)) for name in (IT2_FILE, IT3_FILE)):
             return None, None
-        
-        # Set model loading flag
-        model_loading = True
-        
-        try:
-            # Try to load the real PyTorch models if available
-            if torch_available:
-                it2_path = os.path.join(MODEL_DIR, 'IT2_model_epoch_300.pth')
-                it3_path = os.path.join(MODEL_DIR, 'IT3_model_epoch_260.pth')
 
-                missing = []
-                if not os.path.exists(it2_path):
-                    missing.append(it2_path)
-                if not os.path.exists(it3_path):
-                    missing.append(it3_path)
+        it2 = load_specific_model(IT2_FILE, 'IT2')
+        it3 = load_specific_model(IT3_FILE, 'IT3')
+        if it2 is None or it3 is None:
+            model_load_error = "The model files could not be loaded. See the server log."
+            return None, None
 
-                if missing:
-                    logger.warning("Model files missing; using lightweight mock models")
-                    for path in missing:
-                        logger.warning(f"Missing model file: {path}")
-                    model_it2 = model_it3 = LightweightModel()
-                else:
-                    # Load IT2 model (9 classes)
-                    model_it2 = load_specific_model('IT2_model_epoch_300.pth', 'IT2')
+        model_it2, model_it3, model_load_error = it2, it3, None
+        return model_it2, model_it3
 
-                    # Load IT3 model (6 classes)
-                    model_it3 = load_specific_model('IT3_model_epoch_260.pth', 'IT3')
-
-                    # Check if any model failed to load
-                    if model_it2 is None or model_it3 is None:
-                        logger.warning("One or both models failed to load, falling back to lightweight model")
-                        model_it2 = model_it3 = LightweightModel()
-            else:
-                logger.warning("PyTorch not available, falling back to lightweight model")
-                model_it2 = model_it3 = LightweightModel()
-        except Exception as e:
-            logger.error(f"Error in model loading process: {str(e)}")
-            # Fall back to lightweight model in case of error
-            try:
-                logger.info("Falling back to lightweight model due to error")
-                model_it2 = model_it3 = LightweightModel()
-            except Exception as fallback_err:
-                logger.error(f"Error loading fallback model: {str(fallback_err)}")
-                model_it2 = model_it3 = None
-        finally:
-            model_loading = False
-            
-        return model_it2, model_it3 
 
 def apply_nms(predictions, iou_threshold=0.5):
     """
@@ -600,40 +159,18 @@ def apply_nms(predictions, iou_threshold=0.5):
     }
 
 def predict(input_tensor):
-    """Process model predictions and format the results to match the original implementation"""
-    try:
-        model_it2, model_it3 = get_model()  # Ensure models are loaded
-        
-        if model_it2 is None or model_it3 is None:
-            logger.error("Models not available for prediction")
-            return []
-            
-        # Log whether using lightweight model or real model
-        is_lightweight = (hasattr(model_it2, 'model_type') and model_it2.model_type == "lightweight")
-        if is_lightweight:
-            logger.warning("Using lightweight model for prediction - results will be mocked")
-        else:
-            logger.info("Using real PyTorch models for prediction")
-            
-        # Get raw predictions from both models
-        with torch_no_grad():
-            # Get IT3 predictions (more accurate for 6 classes)
-            raw_predictions_it3 = model_it3(input_tensor)
-            
-            # Get IT2 predictions (for the 3 additional classes)
-            raw_predictions_it2 = model_it2(input_tensor)
-            
-        # Apply NMS with iou_threshold=0.5
-        filtered_predictions_it3 = apply_nms(raw_predictions_it3, iou_threshold=0.5)
-        filtered_predictions_it2 = apply_nms(raw_predictions_it2, iou_threshold=0.5)
-        
-        # Extract and merge predictions
-        formatted_predictions = merge_model_predictions(filtered_predictions_it2, filtered_predictions_it3)
-        
-        return formatted_predictions
-    except Exception as e:
-        logger.error(f"Error during prediction: {str(e)}", exc_info=True)
-        return []
+    """Run both models and merge their predictions. Errors are raised, never hidden."""
+    model_it2, model_it3 = get_model()
+
+    with torch_no_grad():
+        # IT3 covers the six common classes, IT2 the three additional ones.
+        raw_predictions_it3 = model_it3(input_tensor)
+        raw_predictions_it2 = model_it2(input_tensor)
+
+    return merge_model_predictions(
+        apply_nms(raw_predictions_it2, iou_threshold=0.5),
+        apply_nms(raw_predictions_it3, iou_threshold=0.5),
+    )
 
 def merge_model_predictions(predictions_it2, predictions_it3):
     """
@@ -724,17 +261,8 @@ def merge_model_predictions(predictions_it2, predictions_it3):
     return combined_results
 
 def torch_no_grad():
-    """Context manager to disable gradient calculation - with torch fallback"""
-    if torch_available:
-        return torch.no_grad()
-    else:
-        # Simple context manager that does nothing when torch isn't available
-        class NoOpContextManager:
-            def __enter__(self): 
-                return None
-            def __exit__(self, exc_type, exc_val, exc_tb): 
-                pass
-        return NoOpContextManager()
+    """Disable gradient calculation during inference."""
+    return torch.no_grad()
 
 def draw_predictions_on_image(image, predictions):
     """Draw bounding boxes and labels directly on the image"""
@@ -780,306 +308,116 @@ def draw_predictions_on_image(image, predictions):
     
     return image
 
+def predict_it2_only(input_tensor):
+    """Predictions from the nine-class IT2 model alone."""
+    model_it2, _ = get_model()
+    with torch_no_grad():
+        raw_predictions = model_it2(input_tensor)
+    filtered = apply_nms(raw_predictions, iou_threshold=0.5)
+
+    predictions = []
+    for i in range(len(filtered['boxes'])):
+        score = filtered['scores'][i].item()
+        label_id = filtered['labels'][i].item()
+        # Skip low confidence and background detections
+        if score < 0.3 or label_id == 0:
+            continue
+        predictions.append({
+            'boxes': filtered['boxes'][i].tolist(),
+            'score': score,
+            'label': classes_it2_reverse.get(label_id, f"Unknown-{label_id}"),
+        })
+    return predictions
+
+
+def png_data_url(image):
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+
 @model_bp.route('/predict', methods=['POST'])
 def predict_image():
-    try:
-        logger.info("Received prediction request")
-        start_time = time.time()  # Define start_time for measuring performance
-        
-        # Handle potential OPTIONS preflight request
-        if request.method == 'OPTIONS':
-            logger.info("Handling OPTIONS request for /predict")
-            return jsonify({"message": "CORS preflight handled"}), 200
-            
-        # Check if PyTorch is available
-        if not torch_available:
-            logger.critical("PyTorch is not available - cannot process predictions!")
-            return jsonify({
-                'error': 'PyTorch is not installed on the server. Please install PyTorch by uncommenting it in requirements.txt.',
-                'fix': 'The server administrator needs to uncomment torch and torchvision in requirements.txt and run pip install -r requirements.txt'
-            }), 500
-            
-        # Ensure models are ready or loading
-        current_models = get_model()
-        if current_models[0] is None and model_loading:
-            logger.warning("Models are still loading, returning 503 Service Unavailable")
-            return jsonify({'error': 'Models are still loading. Please try again later.'}), 503
-        elif current_models[0] is None:
-            logger.error("Failed to load models")
-            return jsonify({
-                'error': 'Failed to load models. Check server logs for details.',
-                'details': 'The model files may be missing or corrupted. Ensure IT2_model_epoch_300.pth and IT3_model_epoch_260.pth exist in server/models.'
-            }), 500
+    start_time = time.time()
 
-        # Get the uploaded image
-        if 'image' not in request.files:
-            logger.warning("No image file in request")
-            return jsonify({'error': 'No image file provided'}), 400
-            
-        file = request.files['image']
-        if file.filename == '':
-            logger.warning("Empty filename in request")
-            return jsonify({'error': 'No selected file'}), 400
-        
-        # Check if specific model type is requested
-        model_type = request.form.get('model_type', 'combined').lower()
-        logger.info(f"Requested model type: {model_type}")
-            
-        try:
-            # Read and process the image
-            image_data = file.read()
-            image = Image.open(io.BytesIO(image_data))
-            
-            # Convert to RGB if needed
-            if image.mode != 'RGB':
-                image = image.convert('RGB')
-                
-            # Create a clean copy for display
-            clean_display_image = image.copy()
-            
-            # Transform image for models
-            image_tensor = transform(image).unsqueeze(0) if torch_available else transform(image)
-            logger.info(f"Image transformed to tensor")
-            
-            # Get predictions using the specified model(s)
-            if model_type == 'it2':
-                # Use only IT2 model
-                logger.info("Using only IT2 model for prediction as requested")
-                model_it2, _ = get_model()
-                
-                if model_it2 is None:
-                    return jsonify({'error': 'IT2 model is not available'}), 500
-                
-                with torch_no_grad():
-                    raw_predictions = model_it2(image_tensor)
-                
-                filtered_predictions = apply_nms(raw_predictions, iou_threshold=0.5)
-                predictions = []
-                
-                # Format predictions from IT2 model
-                for i in range(len(filtered_predictions['boxes'])):
-                    box = filtered_predictions['boxes'][i].tolist()
-                    score = filtered_predictions['scores'][i].item()
-                    label_idx = filtered_predictions['labels'][i].item()
-                    
-                    # Skip low confidence predictions
-                    if score < 0.3:
-                        continue
-                        
-                    label = classes_it2[label_idx] if label_idx < len(classes_it2) else f"Unknown({label_idx})"
-                    
-                    predictions.append({
-                        'boxes': box,
-                        'score': score,
-                        'label': label
-                    })
-            else:
-                # Use combined IT2+IT3 model (default)
-                logger.info("Using combined IT2+IT3 models for prediction")
-            predictions = predict(image_tensor)
-            
-            logger.info(f"Processed predictions: {predictions}")
-            
-            # Draw predictions on the image
-            annotated_image = draw_predictions_on_image(clean_display_image.copy(), predictions)
-            
-            # Convert the annotated image to base64 and create data URL
-            buffered = io.BytesIO()
-            annotated_image.save(buffered, format="PNG")
-            annotated_img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
-            annotated_data_url = f"data:image/png;base64,{annotated_img_str}"
-            
-            # Also provide clean image for the UI as data URL
-            clean_buffered = io.BytesIO()
-            clean_display_image.save(clean_buffered, format="PNG")
-            clean_img_str = base64.b64encode(clean_buffered.getvalue()).decode('utf-8')
-            clean_data_url = f"data:image/png;base64,{clean_img_str}"
-            
-            elapsed = time.time() - start_time
-            logger.info(f"Total processing time: {elapsed:.2f} seconds")
-            
-            # If no predictions were found after processing, log this clearly
-            if len(predictions) == 0:
-                logger.warning("No predictions met the confidence threshold!")
-                # Return empty predictions array but with a message in the response
-                return jsonify({
-                    "predictions": [],
-                    "message": "No abnormalities detected with confidence above threshold",
-                    "clean_image": clean_data_url,
-                    "annotated_image": clean_data_url,  # Use clean image since there are no annotations
-                    "image_size": {"width": 512, "height": 512},
-                    "model_used": model_type
-                })
-            
-            response_data = {
-                "predictions": predictions,
-                "clean_image": clean_data_url,
-                "annotated_image": annotated_data_url,
-                "image_size": {"width": 512, "height": 512},
-                "model_used": model_type
-            }
-            return jsonify(response_data)
-            
-        except Exception as e:
-            logger.error(f"Error processing image: {str(e)}", exc_info=True)
-            return jsonify({'error': f"Error processing image: {str(e)}"}), 500
-        
-    except FileNotFoundError as e:
-        logger.error(f"Model file not found: {str(e)}")
-        return jsonify({'error': str(e), 'fix': 'Ensure the model files IT2_model_epoch_300.pth and IT3_model_epoch_260.pth exist in server/models'}), 503  # Service Unavailable
+    file = request.files.get('image')
+    if file is None or file.filename == '':
+        return jsonify({'error': 'No image file provided'}), 400
+
+    model_it2, model_it3 = get_model()
+    if model_it2 is None or model_it3 is None:
+        return jsonify({'error': unavailable_reason() or 'The models are not available.'}), 503
+
+    try:
+        image = Image.open(io.BytesIO(file.read())).convert('RGB')
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        logger.warning(f"Unreadable image: {e}")
+        return jsonify({'error': 'Could not read the image file.'}), 400
+
+    model_type = request.form.get('model_type', 'combined').lower()
+
+    try:
+        # Fit into the square the boxes refer to, keeping the image's proportions.
+        image = ImageOps.pad(image, (INPUT_SIZE, INPUT_SIZE), color="black")
+        image_tensor = transform(image).unsqueeze(0)
+
+        run = predict_it2_only if model_type == 'it2' else predict
+        predictions = run(image_tensor)
+
+        clean_data_url = png_data_url(image)
+        response_data = {
+            "predictions": predictions,
+            "clean_image": clean_data_url,
+            "annotated_image": clean_data_url,
+            "image_size": {"width": INPUT_SIZE, "height": INPUT_SIZE},
+            "model_used": model_type,
+        }
+        if predictions:
+            response_data["annotated_image"] = png_data_url(draw_predictions_on_image(image.copy(), predictions))
+        else:
+            response_data["message"] = "No abnormalities detected with confidence above threshold"
+
+        logger.info(f"Total processing time: {time.time() - start_time:.2f} seconds")
+        return jsonify(response_data)
     except Exception as e:
-        logger.error(f"Prediction error: {str(e)}", exc_info=True)
-        return jsonify({'error': f"Prediction error: {str(e)}"}), 500
+        logger.error(f"Prediction error: {e}", exc_info=True)
+        return jsonify({'error': 'Prediction failed. See the server log.'}), 500
+
 
 @model_bp.route('/model-status', methods=['GET'])
 def model_status():
-    """Return the status of model loading and deployment mode"""
-    global model_it2, model_it3, model_loading
-    
-    try:
-        # Handle potential OPTIONS preflight request
-        if request.method == 'OPTIONS':
-            logger.info("Handling OPTIONS request for /model-status")
-            return jsonify({"message": "CORS preflight handled"}), 200
-            
-        # Check if environment is configured for mock models
-        using_mock_models = os.environ.get('USE_MOCK_MODELS', 'False').lower() == 'true'
-        
-        # Get model information
-        models = get_models()
-        
-        # Determine model deployment status
-        deployment_environment = "Local"
-        
-        # Check model types
-        mock_it2 = model_it2 is not None and hasattr(model_it2, 'is_mock')
-        mock_it3 = model_it3 is not None and hasattr(model_it3, 'is_mock')
-        
-        # Create descriptive response
-        response = {
-            "status": "ready" if model_it2 is not None and model_it3 is not None else "loading",
-            "loading": model_loading,
-            "deployment_environment": deployment_environment,
-            "using_mock_models": using_mock_models,
-            "models": models,
-            "pytorch_available": torch_available,
-            "model_status": {
-                "IT2": {
-                    "loaded": model_it2 is not None,
-                    "type": "mock" if mock_it2 else "real",
-                    "classes": len(classes_it2) if model_it2 is not None else 0
-                },
-                "IT3": {
-                    "loaded": model_it3 is not None,
-                    "type": "mock" if mock_it3 else "real",
-                    "classes": len(classes_it3) if model_it3 is not None else 0
-                }
-            },
-            "explanation": "The system is using lightweight mock models that simulate real model behavior" if using_mock_models 
-                          else "The system is using the actual trained PyTorch models",
-            "notice": "Mock models provide realistic simulations but are not using the actual trained models" if using_mock_models
-                     else ""
-        }
-        
-        return jsonify(response)
-    except Exception as e:
-        logger.error(f"Error getting model status: {str(e)}", exc_info=True)
-        return jsonify({
-            "status": "error",
-            "message": str(e),
-            "pytorch_available": torch_available
-        }), 500
+    """Say whether the trained models are ready, and why not if they are not."""
+    loaded = model_it2 is not None and model_it3 is not None
+    return jsonify({
+        "status": "ready" if loaded else "unavailable",
+        "reason": None if loaded else unavailable_reason(),
+        "pytorch_available": torch_available,
+        "models": {
+            "IT2": {"loaded": model_it2 is not None, "classes": list(classes_it2)},
+            "IT3": {"loaded": model_it3 is not None, "classes": list(classes_it3)},
+        },
+    })
+
 
 @model_bp.route('/loading-status', methods=['GET'])
 def loading_status():
-    """Check the detailed status of the model loading"""
-    # Get basic system info
+    """Uptime, memory and which model files are present."""
     response = {
         "server_uptime": time.time() - server_start_time,
-        "python_version": sys.version
+        "model_status": "loaded" if model_it2 is not None and model_it3 is not None else "not_loaded",
+        "torch_available": torch_available,
+        "model_files": [name for name in (IT2_FILE, IT3_FILE) if os.path.exists(os.path.join(MODEL_DIR, name))],
     }
-    
-    # Add model information
-    if model_it2 is not None and model_it3 is not None:
-        response["model_status"] = "loaded"
-        response["model_type"] = "mock" if hasattr(model_it2, 'mock_type') or hasattr(model_it3, 'mock_type') else "real"
-    elif model_loading:
-        response["model_status"] = "loading"
-    else:
-        response["model_status"] = "not_loaded"
-    
-    # Add Python path for debugging
-    response["python_path"] = sys.path
-    
-    # Add memory usage if available
     try:
         import psutil
-        process = psutil.Process(os.getpid())
-        memory_info = process.memory_info()
-        response["memory_use_mb"] = memory_info.rss / (1024 * 1024)
-        response["memory_percent"] = process.memory_percent()
-    except Exception as e:
-        response["memory_error"] = str(e)
-        
-    # Check model files
-    model_files = []
-    for filename in ['IT2_model_epoch_300.pth', 'IT3_model_epoch_260.pth']:
-        path = os.path.join(MODEL_DIR, filename)
-        if os.path.exists(path):
-            model_files.append({
-                "path": path,
-                "size_mb": os.path.getsize(path) / (1024 * 1024),
-                "modified": time.ctime(os.path.getmtime(path))
-            })
-    
-    response["model_files"] = model_files
-    response["torch_available"] = torch_available
-    
+        response["memory_use_mb"] = psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
+    except ImportError:
+        pass
     return jsonify(response)
+
 
 # Track server start time
 server_start_time = time.time()
 
-# Start loading the models in the background on module import
+# Load the models at startup when they are present
 get_model()
-
-def get_models():
-    """Get information about available models"""
-    global model_it2, model_it3
-    
-    # Determine if using mock models
-    using_mock = os.environ.get('USE_MOCK_MODELS', 'False').lower() == 'true'
-    
-    it2_status = "Not loaded"
-    it3_status = "Not loaded"
-    
-    # Check IT2 model status
-    if model_it2 is not None:
-        if hasattr(model_it2, 'is_mock'):
-            it2_status = "Loaded (Mock Model)"
-        else:
-            it2_status = "Loaded (Real Model)"
-    
-    # Check IT3 model status
-    if model_it3 is not None:
-        if hasattr(model_it3, 'is_mock'):
-            it3_status = "Loaded (Mock Model)"
-        else:
-            it3_status = "Loaded (Real Model)"
-    
-    return {
-        "IT2": {
-            "status": it2_status,
-            "classes": list(classes_it2.keys()),
-            "class_count": len(classes_it2)
-        },
-        "IT3": {
-            "status": it3_status,
-            "classes": list(classes_it3.keys()),
-            "class_count": len(classes_it3)
-        },
-        "environment": {
-            "using_mock_models": using_mock,
-            "reason": "Running in memory-constrained environment or model files not found" if using_mock else "Running with full model files"
-        }
-    } 

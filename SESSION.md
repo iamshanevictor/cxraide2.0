@@ -2,6 +2,16 @@
 
 Updated: 2026-10-27. This is a concise working note, not an authorization to deploy.
 
+## 2026-12-24: review fixes
+
+The owner approved a fix batch after a whole-codebase review; this section supersedes older notes below where they differ.
+
+- Removed the login, home, upload and annotate screens and their client code (ADR-005). Removed the backend login routes, mock model and `python-jose`. Terms are in `GLOSSARY.md`.
+- Demo: annotations stored in image pixels; delete, resize, hidden drawing, stale report count, PDF colours, local time with offset, shortcuts and sample reload fixed. Page copy matches features. Frontend and Python web packages upgraded; PyTorch still pinned.
+- Verified: 10 client and 8 server tests, lint, build, `npm audit` 0 findings; in the browser: draw, delete, mobile width, PDF canvas render, five routes. Not verified: a downloaded PDF/CSV file, real inference, hosted behavior.
+- Open: real checkpoints may not load into the server's `ssd300_vgg16(weights=None)` model (class count unchecked); Google Fonts/icon CDN and the 1 MB demo chunk were deferred; CX-020 must deploy a new commit, not `340c294`.
+- Suggested commit title: `fix: retire legacy workspace and repair demo`.
+
 ## Current state
 
 - CX-001 discovery is complete locally in documentation. At the start of this task, `main` was one commit ahead of `origin/main`, with pre-existing changes in `PROJECT_TASKS.md` and `SESSION.md`. No application code, schemas, dependencies, configuration, or deployment were changed by CX-001.
@@ -22,7 +32,7 @@ Updated: 2026-10-27. This is a concise working note, not an authorization to dep
 
 The owner authorized CX-017–020 as a group. CX-017–019 are complete locally; [release readiness](docs/architecture/CX019_CX020_RELEASE_READINESS.md) records the claim corrections, five-route browser pass with Flask stopped, annotation and CSV/PDF export, responsive/header and image-drag repairs, focused 8/8 tests, targeted lint and production build. The demo bundle still has the existing large-chunk warning. Browser request-log inspection and wider responsive/load checks require a hosted preview. No commit was created. CX-017 documentation and earlier queue/architecture edits were already staged when this turn began; preserve the owner's staging decisions.
 
-CX-020 is **WAITING_ON_OWNER**. Next action: owner reviews the local release candidate, confirms the sample publication position and Vercel Hobby eligibility, then creates/links a protected preview using the [CX-016 plan](docs/architecture/CX016_VERCEL_PREVIEW_PLAN.md). Once the preview exists, check its exact commit, direct routes, real network log, export parity, layouts and load time before any public promotion. No Vercel CLI/project link or deployment was found locally. Account, billing, DNS and production remain owner-operated. Suggested grouped title for the local milestone: `fix: align public research demo`.
+The owner approved the **CX-020–021 one-pass batch**. On 2026-10-27, the clean release candidate commit `340c294` matched `origin/main`. Vercel now offers All Deployments authentication on Hobby at no added cost; the [CX-016 plan](docs/architecture/CX016_VERCEL_PREVIEW_PLAN.md) was updated to set this as the team default before Git import, because importing `main` can create a production deployment. The batch is **WAITING_ON_OWNER** only for sample redistribution/eligibility confirmation and a protected Vercel URL plus deployed SHA. No local Vercel project link was found. Once that artifact arrives, execute all CX-021 hosted routes, network, export, layout and performance checks and focused fixes in one pass, without another `proceed` prompt. The next visible batch is **CX-022–023**, an explicit owner public-release decision followed by a production smoke check if released. Account, billing, DNS and cutover remain owner-operated. Suggested title for the current documentation update: `docs: secure preview release plan`.
 
 Owner model preference (2026-10-27): GPT-6 Luna · Low for most coding, tests and edits; Luna · Medium only when a bounded task needs it. GPT-6 Sol · Low for architecture/security/data review and Sol · Medium for consequential conflicting evidence. Avoid Sol · High and Astra as routine routes. For future sample-file review, use Luna · Low for metadata/source extraction and Sol · Low for privacy/rights analysis; use Sol · Medium only for conflicting evidence. Record intended route and actual model/effort when the runtime exposes them.
 

@@ -1,5 +1,7 @@
 # Public demo contract: CX-001 discovery and CX-011 implementation
 
+> **Historical.** Superseded on 2026-12-24 (ADR-005): the old screens, login, mock model and display-pixel CSV described below no longer exist. See [architecture](ARCHITECTURE.md).
+
 Assessed from source on 2026-10-27 and updated after CX-004/005/011/013. **Observed** means a code path exists, not that it passed browser or hosted testing. The owner-stated target is a public, research-only demo with dataset sample images, annotation, and clearly simulated results, without storing identifiable patient images or reports.
 
 ## Source-backed flow

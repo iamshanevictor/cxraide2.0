@@ -51,7 +51,7 @@
               <span class="pill"><i class="bi bi-cpu" /> SSD300_VGG16</span>
               <span class="pill"><i class="bi bi-bounding-box" /> Bounding boxes → CSV</span>
               <span class="pill"><i class="bi bi-file-earmark-medical" /> Structured report templates</span>
-              <span class="pill"><i class="bi bi-people" /> Expert review workflow</span>
+              <span class="pill"><i class="bi bi-people" /> Manual annotation</span>
             </div>
           </div>
 
@@ -111,19 +111,19 @@
               </ul>
             </UiCard>
 
-            <UiCard title="Expert Annotation Tooling" subtitle="Boxes, editing, and CSV export">
+            <UiCard title="Annotation Tool" subtitle="Draw, move, delete, and export boxes">
               <ul class="list">
-                <li>Manual bounding boxes with bounding-box editing.</li>
-                <li>CSV export for annotation preservation.</li>
-                <li>Review-ready workflow for repeatable research studies.</li>
+                <li>Draw labelled bounding boxes, then move or delete them.</li>
+                <li>CSV export of box positions in image pixels.</li>
+                <li>Annotations stay in your browser until you export them.</li>
               </ul>
             </UiCard>
 
-            <UiCard title="Structured Reporting" subtitle="Findings, Impression, Recommendations + PDF export">
+            <UiCard title="Structured Reporting" subtitle="Demo report + PDF export">
               <ul class="list">
-                <li>Template-based structured output for consistent documentation.</li>
-                <li>Report sections include Findings, Impression, and Recommendations.</li>
-                <li>PDF export to support paper-ready documentation workflows.</li>
+                <li>A short template report of the simulated findings and your annotation count.</li>
+                <li>Sections: demo scenario, findings, impression, and a research-only disclaimer.</li>
+                <li>PDF download of the demo report.</li>
               </ul>
             </UiCard>
           </div>
@@ -163,11 +163,11 @@
             </div>
             <div class="strip-card">
               <div class="strip-title"><i class="bi bi-file-earmark-text"></i> Export Outputs</div>
-              <div class="strip-text">Export CSV for bounding boxes and PDF for structured reports.</div>
+              <div class="strip-text">Export CSV for bounding boxes and PDF for the demo report.</div>
             </div>
             <div class="strip-card">
               <div class="strip-title"><i class="bi bi-check2-circle"></i> Human-in-the-loop Review</div>
-              <div class="strip-text">Visitors can edit annotations; preset findings demonstrate a possible expert review flow.</div>
+              <div class="strip-text">Visitors can move or delete their annotations; simulated findings illustrate where results would appear.</div>
             </div>
           </div>
         </div>
@@ -213,13 +213,13 @@ export default {
         },
         {
           index: "3",
-          label: "Expert Review",
-          detail: "Draw and edit expert-style bounding boxes on the sample image.",
+          label: "Annotate",
+          detail: "Draw, move, or delete bounding boxes on the sample image.",
         },
         {
           index: "4",
           label: "Review Bounding Boxes",
-          detail: "Review coordinates and labels before a local CSV export.",
+          detail: "Check your boxes and labels before exporting them.",
         },
         {
           index: "5",
@@ -229,7 +229,7 @@ export default {
         {
           index: "6",
           label: "Export CSV / PDF",
-          detail: "Export annotation CSV and research-ready PDF report output.",
+          detail: "Download the annotation CSV and the demo report PDF.",
         },
       ],
     };
@@ -294,7 +294,8 @@ main {
 .cta { display: flex; align-items: center; gap: 6px; }
 
 @media (max-width: 860px) {
-  .links { display: none; }
+  .topbar-inner { height: auto; flex-wrap: wrap; padding: 6px 0; }
+  .links { order: 3; width: 100%; justify-content: center; flex-wrap: wrap; }
 }
 
 @media (max-width: 520px) {

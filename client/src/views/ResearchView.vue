@@ -102,20 +102,20 @@
         </div>
 
         <div class="grid-2" style="margin-top: 16px">
-          <UiCard title="Annotation Tool" subtitle="Expert annotation preservation">
+          <UiCard title="Annotation Tool" subtitle="Annotation export">
             <ul class="list">
-              <li>Manual bounding box creation, editing, and zoom support.</li>
-              <li>Expert abnormality labeling with local CSV export in the public demo.</li>
-              <li>Exported fields include image filename, abnormality label, and bounding-box coordinates.</li>
+              <li>Draw, move, and delete bounding boxes.</li>
+              <li>Abnormality labeling with local CSV export in the public demo.</li>
+              <li>Exported fields: image filename, label, box position and size in image pixels, and image size.</li>
               <li>CSV export for reproducibility, validation, and future model improvement.</li>
             </ul>
           </UiCard>
 
           <UiCard title="Report Generation" subtitle="Template-based structured output">
             <p class="p">
-              The platform generates structured radiology-style reports with Clinical Indication, Findings,
-              Impression, and Recommendations sections. Reports are based on RSNA RadReport-inspired templates
-              and refined for consistent chest X-ray documentation.
+              The demo produces a short template report with demo scenario, findings, impression, and disclaimer
+              sections. Fuller radiology-style reports, with Clinical Indication and Recommendations, are a research
+              objective and not a demo feature.
             </p>
             <div class="callout">Report generation is template-based and intended for research purposes only.</div>
           </UiCard>
@@ -124,7 +124,7 @@
         <div class="grid-2" style="margin-top: 16px">
           <UiCard title="Key Findings" subtitle="Summary of final iteration">
             <ul class="list">
-              <li>The system preserves expert annotations and bounding-box coordinates.</li>
+              <li>The workflow preserves annotations and bounding-box coordinates through CSV export.</li>
               <li>The later weighted-loss notebook reports higher saved validation mAP at epoch 260; its split and six-class scope differ from the earlier nine-class baseline, so this is not a controlled head-to-head comparison.</li>
               <li>The platform demonstrates the feasibility of combining AI detection, expert annotation, and reporting.</li>
               <li>Localization accuracy remains an area requiring further improvement.</li>
@@ -162,7 +162,7 @@ export default {
   data() {
     return {
       workflow: [
-        { number: "1", label: "Upload Chest X-Ray" },
+        { number: "1", label: "Load Chest X-Ray" },
         { number: "2", label: "AI Detection" },
         { number: "3", label: "Expert Review" },
         { number: "4", label: "Export Coordinates" },
