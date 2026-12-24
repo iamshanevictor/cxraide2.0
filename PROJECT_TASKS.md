@@ -29,6 +29,8 @@ These are planning horizons, not a promise to deploy or an invented code backlog
 
 ## Active Queue
 
+**2026-12-24:** own-image annotation (ADR-006) is built on `feat/annotate-own-images`. The live site is hosted on Render, so the Vercel steps in CX-020 need replacing with the Render settings in `SESSION.md`.
+
 **2026-12-24, review fix batch — DONE locally, not pushed.** Owner-approved fixes from a whole-codebase review (evidence in `SESSION.md`). Model: Claude Sonnet 5.6. Suggested title: `fix: retire legacy workspace and repair demo`. CX-020 should now deploy the commit containing these fixes instead of `340c294`.
 
 CX-017 through CX-019 are complete locally. The owner approved the **CX-020–021 one-pass batch**. Its external setup gate is pending; once the protected URL and SHA arrive, Codex continues through all CX-021 checks/fixes without another task approval. The **CX-022–023 release batch** is visible but public promotion still requires explicit owner authorization. Commit `340c294` matched `origin/main` before the current documentation edits. No local Vercel project link or deployment evidence was found; remote account state was not verified.

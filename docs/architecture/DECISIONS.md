@@ -51,3 +51,13 @@ Each entry states its status. Approval of a direction does not mean its implemen
 - Decision: Delete the four screens and the client code only they use. Keep the Python inference path for local research. This is the separate review that ADR-002 (D5) and ADR-003 required.
 - Consequences: No browser screen can run the real models until a new one is built. Git history keeps the old screens. `REQUIREMENTS.md` no longer needs to preserve the upload screen code.
 - Supersedes: the screen-preservation parts of ADR-002 (D5) and ADR-003.
+
+## ADR-006 — Visitors may annotate their own images in the browser
+
+- Date: 2026-12-24
+- Status: **APPROVED by owner, 2026-12-24; implemented locally**
+- Context: The owner wants visitors to try the annotation tool, without a backend or database.
+- Alternatives: keep the single bundled sample; open local images in the browser; upload images to a server.
+- Decision: Visitors can open a PNG, JPEG or WebP image from their device. It is read in the browser only and is never uploaded or stored. Simulated findings stay limited to the bundled sample. The page asks visitors not to open identifiable images.
+- Consequences: Someone may still open a real patient image on their own device. Reports leave out the file name; the CSV keeps it. DICOM is not supported. Work is lost when the page is closed.
+- Supersedes: the "no upload controls" part of ADR-004.

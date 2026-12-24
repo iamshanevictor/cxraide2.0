@@ -3,7 +3,7 @@
 Status: owner-stated scope and D1–D7 approved 2026-10-27. Implemented behavior is distinguished in `docs/architecture/ARCHITECTURE.md`.
 
 - CXRaide is a **public research showcase** for radiologists and other visitors. It is not for clinical diagnosis or treatment decisions.
-- The public demo should let visitors use approved sample chest X-ray images, generate clearly simulated results, and use the annotation tool without signing in. Visitor image uploads are outside the approved public-page scope. The old login, upload and annotate screens were removed (ADR-005).
+- The public demo should let visitors use approved sample chest X-ray images, generate clearly simulated results, and use the annotation tool without signing in. Visitors may also open their own non-identifiable images; these are read in the browser only, never uploaded or stored, and get no simulated findings (ADR-006). The old login, upload and annotate screens were removed (ADR-005).
 - Do not automatically retain demo images in browser storage. Keep explicit export as the way a visitor saves their own annotations.
 - Current implementation gap: the demo's `Load sample` action draws a synthetic CXR-like gradient/noise image in a canvas; it is not yet a sample chest X-ray. A suitable non-identifiable sample and its permission/provenance need owner review.
 - Real, separately downloaded models run locally. Current hosted inference is intended to use mock models because the large models are unsuitable for the current hosted backend arrangement. Evaluate a clearly labeled browser simulation first; retain a hosted mock API only if its value is demonstrated. Do not present hosted simulations as measured model output.
@@ -21,7 +21,7 @@ Status: owner-stated scope and D1–D7 approved 2026-10-27. Implemented behavior
 ## Exclusions and unresolved scope
 
 - No production patient record system, persistent radiologist accounts, clinical claims, or real-data migration is currently approved.
-- The web app has no upload controls. The local research API accepts images without sign-in, listens on the local machine only, and must not be exposed. CX-004 removed automatic browser image retention for D2. Browser runtime behavior remains to be verified.
+- The web app uploads nothing; opening a local image keeps it in the browser tab. The local research API accepts images without sign-in, listens on the local machine only, and must not be exposed. CX-004 removed automatic browser image retention for D2. Browser runtime behavior remains to be verified.
 
 Evidence: [current architecture](docs/architecture/ARCHITECTURE.md), [decision log](docs/architecture/DECISIONS.md), [active tasks](PROJECT_TASKS.md), and current [README](README.md). The README describes the earlier local development setup; this file records the newly clarified product scope.
 

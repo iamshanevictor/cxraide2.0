@@ -12,6 +12,16 @@ The owner approved a fix batch after a whole-codebase review; this section super
 - Open: real checkpoints may not load into the server's `ssd300_vgg16(weights=None)` model (class count unchecked); Google Fonts/icon CDN and the 1 MB demo chunk were deferred; CX-020 must deploy a new commit, not `340c294`.
 - Suggested commit title: `fix: retire legacy workspace and repair demo`.
 
+## 2026-12-24: annotate your own images
+
+Owner asked for no complex backend or database and a tool visitors can try (ADR-006). Branch `feat/annotate-own-images`.
+
+- Demo opens a visitor's PNG/JPEG/WebP in the browser only; simulated findings stay sample-only. Added resize, relabel, annotation list, undo/redo, zoom and pan. Annotation logic moved to `client/src/annotation/` and `client/src/components/annotation/`.
+- The live site is on Render (`cxraide.onrender.com`), not Vercel, and still serves an April 2025 build although `main` was pushed. Owner must change the frontend service settings: root `client`, build `npm install && npm run build`, publish `dist`, `NODE_VERSION` 22, rewrite `/*` to `/index.html`.
+- Urgent, owner only: the old `cxraide-backend` service is still online and connected to MongoDB Atlas, and a database password is in the public Git history. Change or delete the database user, then suspend the service.
+- Verified: 15 client tests, lint, build; in the browser: draw, resize, move, relabel, undo/redo, zoom, pan, own image with no network request, CSV text, report, PDF canvas render, 375px width. Not verified: a real touch device, a downloaded PDF/CSV file, hosted behavior.
+- Suggested commit title: `feat: annotate your own images`.
+
 ## Current state
 
 - CX-001 discovery is complete locally in documentation. At the start of this task, `main` was one commit ahead of `origin/main`, with pre-existing changes in `PROJECT_TASKS.md` and `SESSION.md`. No application code, schemas, dependencies, configuration, or deployment were changed by CX-001.

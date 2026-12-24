@@ -21,9 +21,9 @@ Deployment: client/vercel.json SPA rewrite
 
 A separate [model-training repository](https://github.com/iamshanevictor/CXRaide2.0-Model_Training) contains preparation and training notebooks. The exact mapping between this application's displayed metrics, local weights and experiment runs remains unverified.
 
-Important source files: `client/src/router/index.js` (page map); `client/src/views/DemoWorkspaceView.vue` (sample, annotations, exports); `client/src/services/demoSimulation.js` (simulated findings); `server/app.py` and `server/model_service.py` (research API). Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
+Important source files: `client/src/router/index.js` (page map); `client/src/views/DemoWorkspaceView.vue` (workspace), `client/src/components/annotation/AnnotationViewer.vue` (drawing, resize, zoom, pan), `client/src/annotation/` (box maths, undo, labels, CSV and report); `client/src/services/demoSimulation.js` (simulated findings); `server/app.py` and `server/model_service.py` (research API). Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
-Annotations are stored in the image's own pixels and CSV exports them with the image size. Simulated findings use a fixed 512x512 reference space.
+Annotations are stored in the image's own pixels and CSV exports them with the image size. Simulated findings use a fixed 512x512 reference space. Visitors can also open their own image, which is read in the browser only and gets no simulated findings (ADR-006).
 
 Not verified: real inference, including whether the trained checkpoints load into the `ssd300_vgg16(weights=None)` architecture the server builds. That constructor may also download ImageNet backbone weights.
 
@@ -47,7 +47,7 @@ CX-003 added focused Node/Python contract tests; CX-004/005/011 updated the demo
 Public Vite SPA on a suitable free static host, potentially Vercel
   -> approved sample images with verified permission/provenance
   -> manual annotation and explicitly simulated, non-clinical results
-  -> local export; no visitor upload or automatic browser image retention
+  -> local export; no upload to any server or automatic browser image retention
   -> no identifiable image/report persistence
 
 Local developer/research mode

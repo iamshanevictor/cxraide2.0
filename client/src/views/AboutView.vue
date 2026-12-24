@@ -13,7 +13,7 @@
         <UiCard title="Project" subtitle="What CXRaide 2.0 is">
           <p class="p">
             CXRaide 2.0 is a chest X-ray annotation research prototype. The public demo lets visitors
-            annotate a bundled sample, export boxes to CSV, explore preset simulated findings, and generate a demo report.
+            annotate a bundled sample or their own non-identifiable image, export boxes to CSV, and generate a report. Preset simulated findings are shown on the sample only.
             SSD300_VGG16 model experiments run separately in the local research workflow.
           </p>
           <div class="callout">

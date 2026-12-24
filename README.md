@@ -6,7 +6,7 @@ For the current scope and modernization work, start with [requirements](REQUIREM
 
 Automatic Chest X-Ray Pattern Annotation and Classification.
 
-The web app is a static Vue/Vite site and needs no backend. A small Flask API serves the real models for local research. There is no database.
+The web app is a static Vue/Vite site and needs no backend. Visitors annotate the bundled sample or an image from their own device, which never leaves the browser. A small Flask API serves the real models for local research. There is no database.
 
 ## Project Structure
 

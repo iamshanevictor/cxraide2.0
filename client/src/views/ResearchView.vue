@@ -104,7 +104,7 @@
         <div class="grid-2" style="margin-top: 16px">
           <UiCard title="Annotation Tool" subtitle="Annotation export">
             <ul class="list">
-              <li>Draw, move, and delete bounding boxes.</li>
+              <li>Draw, move, resize, relabel, and delete bounding boxes, with undo and zoom.</li>
               <li>Abnormality labeling with local CSV export in the public demo.</li>
               <li>Exported fields: image filename, label, box position and size in image pixels, and image size.</li>
               <li>CSV export for reproducibility, validation, and future model improvement.</li>
@@ -113,8 +113,8 @@
 
           <UiCard title="Report Generation" subtitle="Template-based structured output">
             <p class="p">
-              The demo produces a short template report with demo scenario, findings, impression, and disclaimer
-              sections. Fuller radiology-style reports, with Clinical Indication and Recommendations, are a research
+              The demo produces a short template report listing the annotations, with simulated findings on the sample
+              and a disclaimer. Fuller radiology-style reports, with Clinical Indication and Recommendations, are a research
               objective and not a demo feature.
             </p>
             <div class="callout">Report generation is template-based and intended for research purposes only.</div>

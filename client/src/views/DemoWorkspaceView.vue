@@ -6,52 +6,55 @@
           Demo Workspace : <span class="highlight">Annotate + Explore + Report</span>
         </h1>
         <div class="subtitle">
-          Keyboard: <span class="kbd">E</span> annotations, <span class="kbd">A</span> simulated findings, <span class="kbd">Del</span> delete annotation
+          Keyboard: <span class="kbd">Ctrl+Z</span> undo, <span class="kbd">Del</span> delete, <span class="kbd">E</span> annotations, <span class="kbd">A</span> simulated findings
         </div>
       </div>
 
       <div class="grid">
-        <!-- Left: sample + controls -->
-        <UiCard title="Image" subtitle="Use the public research sample" class="panel">
+        <!-- Left: image and controls -->
+        <UiCard title="Image" subtitle="Use the sample or your own X-ray" class="panel">
           <div class="stack">
-            <div class="hint text-muted">Project training/validation sample for annotation practice. Preset results are simulated and do not analyze this image. Your session changes are not saved between visits.</div>
-            <div class="hint text-muted">Dataset sources: <a href="https://www.kaggle.com/datasets/huthayfahodeb/nih-chest-x-rays-bbox-version" target="_blank" rel="noopener noreferrer">NIH Chest X-rays Bbox</a> and <a href="https://www.kaggle.com/c/vinbigdata-chest-xray-abnormalities-detection" target="_blank" rel="noopener noreferrer">VinBigData</a>. NIH data provider: NIH Clinical Center. See the <a href="https://nihcc.app.box.com/v/ChestXray-NIHCC" target="_blank" rel="noopener noreferrer">NIH source</a> and <a href="https://openaccess.thecvf.com/content_cvpr_2017/papers/Wang_ChestX-ray8_Hospital-Scale_Chest_CVPR_2017_paper.pdf" target="_blank" rel="noopener noreferrer">Wang et al., CVPR 2017</a>.</div>
-
             <div class="row">
-              <UiButton variant="secondary" icon="bi bi-image" :disabled="isPredicting || !!imageUrl" @click="loadDemoSample">
+              <UiButton variant="secondary" icon="bi bi-image" :disabled="!!imageUrl" @click="loadDemoSample">
                 Load chest X-ray sample
               </UiButton>
-              <UiButton variant="ghost" icon="bi bi-trash" :disabled="!imageUrl || isPredicting" @click="clearImage">
+              <UiButton variant="primary" icon="bi bi-folder2-open" :disabled="!!imageUrl" @click="$refs.fileInput.click()">
+                Open your X-ray
+              </UiButton>
+              <UiButton variant="ghost" icon="bi bi-trash" :disabled="!imageUrl" @click="clearImage">
                 Clear
               </UiButton>
             </div>
+            <input ref="fileInput" type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" aria-label="Open your X-ray image" tabindex="-1" @change="onFileInput" />
+
+            <div class="callout">
+              <i class="bi bi-shield-lock" />
+              <div>
+                <div class="callout-title">Your image stays on your device</div>
+                <div class="callout-text">It is not uploaded or saved. Do not open images that show a name, ID or other identifying details.</div>
+              </div>
+            </div>
+            <div class="hint text-muted">PNG, JPEG or WebP. DICOM files are not supported. Your work is lost when you leave the page, so export it first.</div>
 
             <div class="hr" />
 
             <div class="field">
-              <label for="annotation-label">Annotation label</label>
+              <label for="annotation-label">Label for new annotations</label>
               <select id="annotation-label" v-model="selectedLabel">
-                <option v-for="a in abnormalities" :key="a" :value="a">{{ a }}</option>
+                <option v-for="a in labels" :key="a" :value="a">{{ a }}</option>
               </select>
-              <div class="hint text-muted">Used for new annotations</div>
-            </div>
-
-            <div class="field">
-              <label>Result source</label>
-              <div class="hint text-muted">Preset browser simulation. It does not analyze the image.</div>
+              <div class="hint text-muted">Drag on the image to draw a box. Drag a box to move it, or its corners to resize it.</div>
             </div>
 
             <div class="row">
-              <UiButton variant="primary" icon="bi bi-magic" :loading="isPredicting" :disabled="!imageFile" @click="runPrediction">
+              <UiButton variant="secondary" icon="bi bi-magic" :disabled="!isSample" @click="runPrediction">
                 Show simulated findings
               </UiButton>
-            </div>
-
-            <div class="row">
               <UiButton variant="secondary" icon="bi bi-download" :disabled="boxes.length === 0" @click="exportCsv">
                 Export annotations (CSV)
               </UiButton>
             </div>
+            <div class="hint text-muted">Simulated findings are preset examples for the sample only. It does not analyze the image.</div>
 
             <div class="toggles">
               <label class="toggle">
@@ -64,103 +67,63 @@
               </label>
             </div>
 
-            <div class="callout">
-              <i class="bi bi-shield-exclamation" />
-              <div>
-                <div class="callout-title">Research-only disclaimer</div>
-                <div class="callout-text">Outputs may be incorrect. Do not use clinically.</div>
-              </div>
-            </div>
+            <div class="hint text-muted">Sample sources: <a href="https://www.kaggle.com/datasets/huthayfahodeb/nih-chest-x-rays-bbox-version" target="_blank" rel="noopener noreferrer">NIH Chest X-rays Bbox</a> and <a href="https://www.kaggle.com/c/vinbigdata-chest-xray-abnormalities-detection" target="_blank" rel="noopener noreferrer">VinBigData</a>. NIH data provider: NIH Clinical Center. See the <a href="https://nihcc.app.box.com/v/ChestXray-NIHCC" target="_blank" rel="noopener noreferrer">NIH source</a> and <a href="https://openaccess.thecvf.com/content_cvpr_2017/papers/Wang_ChestX-ray8_Hospital-Scale_Chest_CVPR_2017_paper.pdf" target="_blank" rel="noopener noreferrer">Wang et al., CVPR 2017</a>.</div>
           </div>
         </UiCard>
 
-        <!-- Center: viewer + canvas overlays -->
-        <UiCard title="Viewer" subtitle="Draw boxes on the public research sample" class="viewer">
-          <div class="viewer-inner">
-            <div v-if="!imageUrl" class="empty">
-              <i class="bi bi-image" />
-              <div class="empty-title">No image loaded</div>
-              <div class="text-muted">Load the chest X-ray sample to start</div>
-            </div>
-
-            <div
-              v-else
-              ref="viewer"
-              class="image-wrap"
-              @pointerdown="onPointerDown"
-              @pointermove="onPointerMove"
-              @pointerup="onPointerUp"
-              @pointerleave="onPointerLeave"
-            >
-              <img ref="img" :src="imageUrl" class="img" alt="Public chest X-ray sample for annotation demonstration" draggable="false" @load="onImageLoad" />
-              <div class="demo-watermark" aria-label="Research demo. Simulated results. Not for diagnosis.">RESEARCH DEMO · SIMULATED RESULTS · NOT FOR DIAGNOSIS</div>
-
-              <!-- Annotations -->
-              <template v-if="showAnnotations">
-                <div
-                  v-for="box in boxes"
-                  :key="box.id"
-                  class="box annotation"
-                  :class="{ selected: selectedBoxId === box.id }"
-                  :style="boxStyle(box)"
-                  @pointerdown.stop="startMove(box, $event)"
-                  :title="box.label"
-                >
-                  <div class="tag" :style="{ background: box.color }">{{ box.label }}</div>
-                  <button v-if="selectedBoxId === box.id" class="del" type="button" @pointerdown.stop @click.stop="deleteBox(box.id)" title="Delete" aria-label="Delete annotation">
-                    <i class="bi bi-x" />
-                  </button>
-                </div>
-              </template>
-
-              <!-- Simulated finding boxes -->
-              <template v-if="showSimulated">
-                <div
-                  v-for="(finding, idx) in simulatedFindings"
-                  :key="`finding-${idx}`"
-                  class="box simulated"
-                  :style="findingStyle(finding)"
-                  :title="`Simulated finding: ${finding.class}`"
-                >
-                  <div class="tag" :style="{ background: colorFor(finding.class) }">
-                    {{ finding.class }} · Simulated
-                  </div>
-                </div>
-              </template>
-
-              <!-- Drawing box (in-progress) -->
-              <div v-if="draftBox" class="box draft" :style="boxStyle(draftBox)">
-                <div class="tag" :style="{ background: draftBox.color }">{{ draftBox.label }}</div>
-              </div>
-
-              <div v-if="isPredicting" class="overlay">
-                <div class="overlay-card">
-                  <div class="spinner" />
-                  <div>
-                    <div class="overlay-title">Preparing simulated findings</div>
-                    <div class="text-muted">Showing preset simulated findings…</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <!-- Center: viewer -->
+        <UiCard title="Viewer" subtitle="Draw, move and resize boxes" class="viewer">
+          <div @dragover.prevent @drop.prevent="onDrop">
+            <AnnotationViewer
+              :image-url="imageUrl"
+              :is-sample="isSample"
+              :image-size="imageSize"
+              :boxes="boxes"
+              :findings="simulatedFindings"
+              :findings-space="findingsSpace"
+              :selected-id="selectedBoxId"
+              :label="selectedLabel"
+              :show-annotations="showAnnotations"
+              :show-simulated="showSimulated"
+              :can-undo="history.past.length > 0"
+              :can-redo="history.future.length > 0"
+              @image-load="imageSize = $event"
+              @image-error="onImageError"
+              @add="addBox"
+              @change="changeBox"
+              @delete="deleteBox"
+              @select="selectedBoxId = $event"
+              @reveal="showAnnotations = true"
+              @undo="undo"
+              @redo="redo"
+            />
           </div>
         </UiCard>
 
-        <!-- Right: predictions + report -->
-        <UiCard title="Simulated findings & report" subtitle="Review and export" class="panel">
+        <!-- Right: annotations, findings and report -->
+        <UiCard title="Results & report" subtitle="Review and export" class="panel">
           <div class="stack">
-            <div class="hint text-muted" role="note">Preset findings demonstrate the interface only. They are not generated by image analysis or trained models.</div>
-            <UiCard title="Simulated findings" subtitle="Preset examples, not model predictions" :padded="false">
+            <UiCard title="Annotations" :subtitle="boxes.length + ' drawn'" :padded="false">
               <div class="list-wrap">
-                <div v-if="isPredicting" class="pred-list">
-                  <div class="pred"><div style="display:flex; gap:10px; align-items:center"><UiSkeleton w="10px" h="10px" r="999" /><UiSkeleton w="160px" h="12px" /></div><UiSkeleton w="58px" h="24px" r="999" /></div>
-                  <div class="pred"><div style="display:flex; gap:10px; align-items:center"><UiSkeleton w="10px" h="10px" r="999" /><UiSkeleton w="140px" h="12px" /></div><UiSkeleton w="58px" h="24px" r="999" /></div>
-                  <div class="pred"><div style="display:flex; gap:10px; align-items:center"><UiSkeleton w="10px" h="10px" r="999" /><UiSkeleton w="150px" h="12px" /></div><UiSkeleton w="58px" h="24px" r="999" /></div>
+                <div v-if="boxes.length === 0" class="empty-mini text-muted">Nothing drawn yet.</div>
+                <div v-else class="pred-list">
+                  <div v-for="(box, idx) in boxes" :key="box.id" class="annotation-row" :class="{ selected: selectedBoxId === box.id }" @click="selectedBoxId = box.id">
+                    <div class="dot" :style="{ background: colorFor(box.label) }" />
+                    <select :value="box.label" :aria-label="'Label of annotation ' + (idx + 1)" @change="relabel(box.id, $event.target.value)" @focus="selectedBoxId = box.id">
+                      <option v-for="a in labels" :key="a" :value="a">{{ a }}</option>
+                    </select>
+                    <button type="button" class="row-button" :aria-label="'Delete annotation ' + (idx + 1)" @click.stop="deleteBox(box.id)">
+                      <i class="bi bi-trash" />
+                    </button>
+                    <div class="position text-muted">{{ describe(box) }}</div>
+                  </div>
                 </div>
+              </div>
+            </UiCard>
 
-                <div v-else-if="simulatedFindings.length === 0" class="empty-mini text-muted">
-                  Show simulated findings to populate results.
-                </div>
+            <UiCard v-if="isSample" title="Simulated findings" subtitle="Preset examples, not model predictions" :padded="false">
+              <div class="list-wrap">
+                <div v-if="simulatedFindings.length === 0" class="empty-mini text-muted">Show simulated findings to populate results.</div>
                 <div v-else class="pred-list">
                   <div v-for="(finding, idx) in simulatedFindings" :key="idx" class="pred">
                     <div class="pred-left">
@@ -175,8 +138,8 @@
 
             <UiCard title="Report" subtitle="Structured template" :padded="false">
               <div class="report-controls">
-                <UiButton variant="secondary" icon="bi bi-magic" :disabled="simulatedFindings.length === 0" @click="generateReport">
-                  Generate demo report
+                <UiButton variant="secondary" icon="bi bi-magic" :disabled="!canReport" @click="generateReport">
+                  Generate report
                 </UiButton>
                 <UiButton variant="primary" icon="bi bi-file-earmark-pdf" :disabled="!reportHtml" @click="downloadPdf">
                   Download PDF
@@ -184,18 +147,10 @@
               </div>
 
               <div class="report" ref="reportEl">
-                <div v-if="!reportHtml" class="empty-mini text-muted">
-                  Generate a report after showing the simulated findings.
-                </div>
+                <div v-if="!reportHtml" class="empty-mini text-muted">Draw an annotation, then generate a report.</div>
                 <div v-else v-html="reportHtml" />
               </div>
             </UiCard>
-
-            <div class="hr" />
-
-            <div class="text-muted" style="font-size: 13px; line-height: 1.45;">
-              Tip: Use <span class="kbd">E</span> and <span class="kbd">A</span> to toggle overlays. Click an annotation to move it; press <span class="kbd">Del</span> to delete it.
-            </div>
           </div>
         </UiCard>
       </div>
@@ -207,132 +162,74 @@
 import UiCard from "@/ui/UiCard.vue";
 import UiButton from "@/ui/UiButton.vue";
 import UiBadge from "@/ui/UiBadge.vue";
-import UiSkeleton from "@/ui/UiSkeleton.vue";
+import AnnotationViewer from "@/components/annotation/AnnotationViewer.vue";
+import { LABELS, colorFor } from "@/annotation/labels";
+import { emptyHistory, record, undo, redo } from "@/annotation/history";
+import { localStamp, wholePixels, toCsv, buildReport } from "@/annotation/exports";
 import DemoSimulation from "@/services/demoSimulation";
 import demoSampleUrl from "@/assets/cxraide-demo-sample.png";
 import html2pdf from "html2pdf.js";
 import { useToast } from "@/ui/useToast";
 
-function clamp(n, min, max) {
-  return Math.max(min, Math.min(max, n));
-}
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
-function percent(value, total) {
-  return total ? `${(value / total) * 100}%` : "0%";
-}
-
-// Local date and time with its UTC offset, so a report never mixes time zones.
-function localStamp(date) {
-  const pad = (n) => String(n).padStart(2, "0");
-  const offset = -date.getTimezoneOffset();
-  const zone = `UTC${offset < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
-  return {
-    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-    time: `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${zone}`,
-  };
-}
-
-function getDemoBoxColor(type) {
-  const colors = {
-    cardiomegaly: "#ef4444",
-    "pleural thickening": "#8b5cf6",
-    "pulmonary fibrosis": "#ec4899",
-    "pleural effusion": "#22c55e",
-    "nodule/mass": "#3b82f6",
-    infiltration: "#f59e0b",
-    consolidation: "#0ea5e9",
-    atelectasis: "#f97316",
-    pneumothorax: "#a855f7",
-  };
-
-  return colors[type?.toLowerCase()] || "#3b82f6";
+function toast(variant, title, message) {
+  useToast().addToast({ variant, title, message });
 }
 
 export default {
   name: "DemoWorkspaceView",
-  components: { UiCard, UiButton, UiBadge, UiSkeleton },
+  components: { UiCard, UiButton, UiBadge, AnnotationViewer },
   data() {
     return {
-      abnormalities: [
-        "Cardiomegaly",
-        "Pleural effusion",
-        "Nodule/Mass",
-        "Infiltration",
-        "Pleural thickening",
-        "Pulmonary fibrosis",
-        "Consolidation",
-        "Atelectasis",
-        "Pneumothorax",
-      ],
-      selectedLabel: "Cardiomegaly",
-      imageFile: null,
+      labels: LABELS,
+      selectedLabel: LABELS[0],
+      imageName: "",
       imageUrl: "",
+      // Simulated findings are only ever shown on the bundled sample.
+      isSample: false,
       // Natural pixel size of the loaded image; annotations are stored in these pixels.
       imageSize: { width: 0, height: 0 },
 
-      isPredicting: false,
       simulatedFindings: [],
       findingsSpace: { width: 512, height: 512 },
-      findingsSource: "",
 
       showAnnotations: true,
       showSimulated: true,
 
       boxes: [],
-      draftBox: null,
+      history: emptyHistory(),
       selectedBoxId: null,
-
-      isDrawing: false,
-      drawStart: null,
-
-      isMoving: false,
-      moveStart: null,
 
       reportHtml: "",
     };
   },
+  computed: {
+    canReport() {
+      return this.boxes.length > 0 || this.simulatedFindings.length > 0;
+    },
+  },
   mounted() {
     this.clearLegacyImageStorage();
     window.addEventListener("keydown", this.onKeyDown);
+    // A file dropped beside the viewer must not replace the page and lose the work.
+    window.addEventListener("dragover", this.blockFileDrag);
+    window.addEventListener("drop", this.blockFileDrag);
   },
   beforeUnmount() {
     window.removeEventListener("keydown", this.onKeyDown);
-    if (this.imageUrl?.startsWith("blob:")) {
-      try {
-        URL.revokeObjectURL(this.imageUrl);
-      } catch {
-        // ignore
-      }
-    }
+    window.removeEventListener("dragover", this.blockFileDrag);
+    window.removeEventListener("drop", this.blockFileDrag);
+    this.releaseImage();
   },
   methods: {
-    colorFor(label) {
-      return getDemoBoxColor(label);
+    colorFor,
+    describe(box) {
+      const { x, y, w, h } = wholePixels(box);
+      return "left " + x + ", top " + y + " · " + w + " × " + h + " px";
     },
-    loadFile(file) {
-      const { addToast } = useToast();
-      this.clearImage();
-      this.imageFile = file;
-      this.imageUrl = URL.createObjectURL(file);
-      addToast({ variant: "success", title: "Image loaded", message: file.name });
-    },
-    clearImage() {
-      if (this.imageUrl?.startsWith("blob:")) {
-        try {
-          URL.revokeObjectURL(this.imageUrl);
-        } catch {
-          // ignore
-        }
-      }
-      this.imageFile = null;
-      this.imageUrl = "";
-      this.imageSize = { width: 0, height: 0 };
-      this.simulatedFindings = [];
-      this.findingsSource = "";
-      this.boxes = [];
-      this.draftBox = null;
-      this.selectedBoxId = null;
-      this.reportHtml = "";
+    blockFileDrag(e) {
+      e.preventDefault();
     },
     clearLegacyImageStorage() {
       try {
@@ -342,312 +239,169 @@ export default {
         // Browser storage may be disabled; the demo still works in memory.
       }
     },
+
+    // The image lives only in this tab's memory. It is never uploaded or stored.
+    showImage(file, isSample) {
+      this.clearImage();
+      this.imageName = file.name;
+      this.isSample = isSample;
+      this.imageUrl = URL.createObjectURL(file);
+    },
+    releaseImage() {
+      if (this.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(this.imageUrl);
+    },
+    clearImage() {
+      this.releaseImage();
+      this.imageName = "";
+      this.imageUrl = "";
+      this.isSample = false;
+      this.imageSize = { width: 0, height: 0 };
+      this.simulatedFindings = [];
+      this.boxes = [];
+      this.history = emptyHistory();
+      this.selectedBoxId = null;
+      this.reportHtml = "";
+    },
     async loadDemoSample() {
-      const { addToast } = useToast();
       if (this.imageUrl) return;
       try {
         const response = await fetch(demoSampleUrl);
         if (!response.ok) throw new Error("Could not load the demo sample image.");
         const blob = await response.blob();
-        const file = new File([blob], "cxraide-demo-sample.png", { type: "image/png" });
-        this.loadFile(file);
-        addToast({ variant: "info", title: "Sample loaded", message: "Public research image; simulated findings only" });
+        this.showImage(new File([blob], "cxraide-demo-sample.png", { type: "image/png" }), true);
+        toast("info", "Sample loaded", "Public research image");
       } catch (e) {
-        addToast({ variant: "danger", title: "Sample failed to load", message: e?.message || "Please try again" });
+        toast("danger", "Sample failed to load", e?.message || "Please try again");
       }
     },
-
-    onImageLoad() {
-      const img = this.$refs.img;
-      if (!img) return;
-      this.imageSize = { width: img.naturalWidth, height: img.naturalHeight };
-    },
-
-    // Screen position of a pointer event, converted to image pixels.
-    toImagePoint(evt) {
-      const rect = this.$refs.img.getBoundingClientRect();
-      const { width, height } = this.imageSize;
-      return {
-        x: clamp(((evt.clientX - rect.left) * width) / rect.width, 0, width),
-        y: clamp(((evt.clientY - rect.top) * height) / rect.height, 0, height),
-      };
-    },
-
-    onPointerDown(evt) {
-      if (!this.imageUrl || !this.imageSize.width || this.isPredicting || evt.button > 0) return;
-
-      // Drawing while annotations are hidden would create boxes nobody can see.
-      this.showAnnotations = true;
-      const p = this.toImagePoint(evt);
-      this.isDrawing = true;
-      this.drawStart = p;
-
-      this.selectedBoxId = null;
-      this.draftBox = {
-        id: "draft",
-        x: p.x,
-        y: p.y,
-        w: 0,
-        h: 0,
-        label: this.selectedLabel,
-        color: this.colorFor(this.selectedLabel),
-      };
-      evt.currentTarget?.setPointerCapture?.(evt.pointerId);
-    },
-
-    onPointerMove(evt) {
-      if (!this.imageUrl) return;
-      if (this.isMoving) {
-        this.moveBox(evt);
+    openFile(file) {
+      if (!file) return;
+      if (this.imageUrl) {
+        toast("warning", "An image is already open", "Clear it first, so your annotations are not lost by accident");
         return;
       }
-      if (!this.isDrawing || !this.drawStart || !this.draftBox) return;
-
-      const p = this.toImagePoint(evt);
-      const x1 = this.drawStart.x;
-      const y1 = this.drawStart.y;
-      const x2 = p.x;
-      const y2 = p.y;
-
-      const left = Math.min(x1, x2);
-      const top = Math.min(y1, y2);
-      const w = Math.abs(x2 - x1);
-      const h = Math.abs(y2 - y1);
-
-      this.draftBox = { ...this.draftBox, x: left, y: top, w, h };
+      if (!IMAGE_TYPES.includes(file.type)) {
+        toast("danger", "Cannot open this file", "Use a PNG, JPEG or WebP image");
+        return;
+      }
+      this.showImage(file, false);
+    },
+    onFileInput(e) {
+      this.openFile(e.target.files?.[0]);
+      // Lets the same file be chosen again after Clear.
+      e.target.value = "";
+    },
+    onDrop(e) {
+      this.openFile(e.dataTransfer?.files?.[0]);
+    },
+    onImageError() {
+      this.clearImage();
+      toast("danger", "Cannot open this file", "The image could not be read");
     },
 
-    onPointerUp() {
-      if (this.isMoving) {
-        this.isMoving = false;
-        this.moveStart = null;
-        return;
-      }
-
-      if (!this.isDrawing) return;
-      this.isDrawing = false;
-
-      // Ignore drags shorter than 6 screen pixels.
-      const minSize = (6 * this.imageSize.width) / this.$refs.img.getBoundingClientRect().width;
-      if (!this.draftBox || this.draftBox.w < minSize || this.draftBox.h < minSize) {
-        this.draftBox = null;
-        return;
-      }
-
-      const id = crypto?.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
-      this.boxes.push({
-        id,
-        x: this.draftBox.x,
-        y: this.draftBox.y,
-        w: this.draftBox.w,
-        h: this.draftBox.h,
-        label: this.draftBox.label,
-        color: this.draftBox.color,
-      });
-      this.selectedBoxId = id;
-      this.draftBox = null;
+    // Every change to the annotations goes through here, so it can be undone.
+    setBoxes(boxes) {
+      this.history = record(this.history, this.boxes);
+      this.boxes = boxes;
       this.reportHtml = "";
-
-      const { addToast } = useToast();
-      addToast({ variant: "success", title: "Annotation added", message: this.selectedLabel });
     },
-
-    onPointerLeave() {
-      if (this.isDrawing) {
-        this.isDrawing = false;
-        this.draftBox = null;
-      }
-      if (this.isMoving) {
-        this.isMoving = false;
-        this.moveStart = null;
-      }
+    addBox(box) {
+      const id = crypto?.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+      this.setBoxes([...this.boxes, { ...box, id }]);
+      this.selectedBoxId = id;
     },
-
-    startMove(box, evt) {
-      if (this.isPredicting) return;
-      this.selectedBoxId = box.id;
-      this.isMoving = true;
-      const p = this.toImagePoint(evt);
-      this.moveStart = { id: box.id, startX: p.x, startY: p.y, boxX: box.x, boxY: box.y };
-      evt.currentTarget?.setPointerCapture?.(evt.pointerId);
+    changeBox(changed) {
+      this.setBoxes(this.boxes.map((box) => (box.id === changed.id ? changed : box)));
     },
-
-    moveBox(evt) {
-      if (!this.moveStart) return;
-      const p = this.toImagePoint(evt);
-      const dx = p.x - this.moveStart.startX;
-      const dy = p.y - this.moveStart.startY;
-      const idx = this.boxes.findIndex((b) => b.id === this.moveStart.id);
-      if (idx < 0) return;
-
-      const nextX = clamp(this.moveStart.boxX + dx, 0, this.imageSize.width - this.boxes[idx].w);
-      const nextY = clamp(this.moveStart.boxY + dy, 0, this.imageSize.height - this.boxes[idx].h);
-
-      this.boxes[idx] = { ...this.boxes[idx], x: nextX, y: nextY };
+    relabel(id, label) {
+      this.setBoxes(this.boxes.map((box) => (box.id === id ? { ...box, label } : box)));
     },
-
     deleteBox(id) {
-      const idx = this.boxes.findIndex((b) => b.id === id);
-      if (idx >= 0) {
-        this.boxes.splice(idx, 1);
-        this.reportHtml = "";
-      }
+      if (!this.boxes.some((box) => box.id === id)) return;
+      this.setBoxes(this.boxes.filter((box) => box.id !== id));
       if (this.selectedBoxId === id) this.selectedBoxId = null;
     },
-
-    boxStyle(box) {
-      const { width, height } = this.imageSize;
-      return {
-        left: percent(box.x, width),
-        top: percent(box.y, height),
-        width: percent(box.w, width),
-        height: percent(box.h, height),
-        borderColor: box.color,
-        backgroundColor: box === this.draftBox ? `${box.color}22` : `${box.color}14`,
-      };
+    restore(step) {
+      if (!step) return;
+      this.boxes = step.boxes;
+      this.history = step.history;
+      this.reportHtml = "";
+      if (!this.boxes.some((box) => box.id === this.selectedBoxId)) this.selectedBoxId = null;
     },
-
-    findingStyle(finding) {
-      // Simulated boxes use their own fixed reference space, not the image's pixels.
-      const { width, height } = this.findingsSpace;
-      const [x1, y1, x2, y2] = finding.box;
-      const color = this.colorFor(finding.class);
-      return {
-        left: percent(x1, width),
-        top: percent(y1, height),
-        width: percent(x2 - x1, width),
-        height: percent(y2 - y1, height),
-        borderColor: color,
-        backgroundColor: `${color}0f`,
-      };
+    undo() {
+      this.restore(undo(this.history, this.boxes));
+    },
+    redo() {
+      this.restore(redo(this.history, this.boxes));
     },
 
     runPrediction() {
-      const { addToast } = useToast();
-      if (!this.imageFile) return;
-      this.isPredicting = true;
-      this.simulatedFindings = [];
-      this.findingsSource = "";
+      if (!this.isSample) return;
+      const res = DemoSimulation.createSimulatedFindings();
+      this.simulatedFindings = res.findings;
+      this.findingsSpace = res.imageSize;
       this.reportHtml = "";
-
-      try {
-        const res = DemoSimulation.createSimulatedFindings();
-        this.simulatedFindings = res.findings;
-        this.findingsSpace = res.imageSize;
-        this.findingsSource = res.source;
-        addToast({ variant: "info", title: "Simulated findings shown", message: `${res.findings.length} preset findings` });
-      } catch (e) {
-        addToast({ variant: "danger", title: "Simulation failed", message: e?.message || "Unable to show simulated findings" });
-      } finally {
-        this.isPredicting = false;
-      }
+      toast("info", "Simulated findings shown", res.findings.length + " preset findings");
     },
 
     exportCsv() {
-      const { addToast } = useToast();
       if (this.boxes.length === 0) return;
-
-      const name = this.imageFile?.name || "image";
-      const { width, height } = this.imageSize;
-      // Positions are in the image's own pixels, whatever size it is shown at.
-      const rows = [
-        ["image", "label", "x", "y", "width", "height", "image_width", "image_height"],
-        ...this.boxes.map((b) => {
-          const x = Math.round(b.x);
-          const y = Math.round(b.y);
-          return [name, b.label, x, y, Math.round(b.x + b.w) - x, Math.round(b.y + b.h) - y, width, height];
-        }),
-      ];
-      const csv = rows.map((r) => r.map((v) => String(v).replaceAll('"', '""')).map((v) => `"${v}"`).join(",")).join("\n");
-
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
+      const csv = toCsv(this.imageName || "image", this.imageSize, this.boxes);
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = `cxraide_annotations_${localStamp(new Date()).date}.csv`;
+      a.download = "cxraide_annotations_" + localStamp(new Date()).date + ".csv";
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-
-      addToast({ variant: "success", title: "Exported", message: "CSV downloaded" });
+      toast("success", "Exported", "CSV downloaded");
     },
 
     generateReport() {
-      const { addToast } = useToast();
-      if (this.simulatedFindings.length === 0) return;
-
-      const findings = this.simulatedFindings.map((f) => f.class).join(", ");
-      const { date, time } = localStamp(new Date());
-
-      this.reportHtml = `
-        <div style="font-family: var(--font); color: #111827; background: #ffffff; padding: 14px; border-radius: 8px;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
-            <div>
-              <div style="font-weight:900; font-size:16px; letter-spacing:0.04em; text-transform:uppercase; color: #111827;">Demo Annotation Report</div>
-              <div style="margin-top:4px; color: #4b5563; font-size:13px;">CXRaide 2.0 • Research demo</div>
-            </div>
-            <div style="text-align:right; color: #4b5563; font-size:12.5px;">
-              <div>${date} ${time}</div>
-              <div>Result source: ${this.findingsSource === "browser-simulation" ? "Browser simulation" : "Unverified"}</div>
-            </div>
-          </div>
-          <hr style="border:0; height:1px; background: #d1d5db; margin:12px 0;" />
-
-          <div style="display:grid; grid-template-columns: 1fr; gap:10px;">
-            <div>
-              <div style="font-weight:800; margin-bottom:4px;">Demo scenario</div>
-              <div style="color: #374151;">Public research sample for annotation demonstration. Findings are simulated and are not based on image analysis.</div>
-              <div style="color: #4b5563; font-size:12px; margin-top:5px;">Project training/validation sources: <a style="color: #1d4ed8;" href="https://www.kaggle.com/datasets/huthayfahodeb/nih-chest-x-rays-bbox-version" target="_blank" rel="noopener noreferrer">NIH Chest X-rays Bbox</a> · <a style="color: #1d4ed8;" href="https://www.kaggle.com/c/vinbigdata-chest-xray-abnormalities-detection" target="_blank" rel="noopener noreferrer">VinBigData</a>. NIH Clinical Center provided the NIH data; see the <a style="color: #1d4ed8;" href="https://nihcc.app.box.com/v/ChestXray-NIHCC" target="_blank" rel="noopener noreferrer">NIH source</a> and <a style="color: #1d4ed8;" href="https://openaccess.thecvf.com/content_cvpr_2017/papers/Wang_ChestX-ray8_Hospital-Scale_Chest_CVPR_2017_paper.pdf" target="_blank" rel="noopener noreferrer">Wang et al., CVPR 2017</a>.</div>
-            </div>
-            <div>
-              <div style="font-weight:800; margin-bottom:4px;">Findings</div>
-              <div style="color: #374151; line-height:1.55;">Simulated findings: ${findings}</div>
-              <div style="color: #4b5563; font-size:12.5px; margin-top:6px;">Annotations: ${this.boxes.length}</div>
-            </div>
-            <div>
-              <div style="font-weight:800; margin-bottom:4px;">Impression</div>
-              <div style="color: #374151; line-height:1.55;">
-                These simulated findings are not generated by a trained model and are not based on image analysis.
-              </div>
-            </div>
-            <div style="padding:10px 12px; border-radius:14px; background: rgba(220,38,38,0.06); border: 1px solid rgba(220,38,38,0.18); color: #374151;">
-              <strong>Disclaimer:</strong> Not for clinical diagnosis.
-            </div>
-          </div>
-        </div>
-      `;
-
-      addToast({ variant: "success", title: "Demo report generated", message: "Ready to export as PDF" });
+      if (!this.canReport) return;
+      this.reportHtml = buildReport({
+        ...localStamp(new Date()),
+        isSample: this.isSample,
+        findings: this.simulatedFindings,
+        boxes: this.boxes,
+      });
+      toast("success", "Report generated", "Ready to export as PDF");
     },
 
     async downloadPdf() {
-      const { addToast } = useToast();
       const el = this.$refs.reportEl;
       if (!el) return;
-
       try {
         const options = {
           margin: 10,
-          filename: `CXRaide_Report_${localStamp(new Date()).date}.pdf`,
+          filename: "CXRaide_Report_" + localStamp(new Date()).date + ".pdf",
           image: { type: "jpeg", quality: 0.98 },
           html2canvas: { scale: 2, useCORS: true },
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
         };
-
         await html2pdf().from(el).set(options).save();
-        addToast({ variant: "success", title: "Downloaded", message: "PDF report saved" });
+        toast("success", "Downloaded", "PDF report saved");
       } catch (e) {
-        addToast({ variant: "danger", title: "PDF failed", message: e?.message || "Unable to generate PDF" });
+        toast("danger", "PDF failed", e?.message || "Unable to generate PDF");
       }
     },
 
     onKeyDown(e) {
-      // Leave browser shortcuts and form typing alone.
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Leave form typing alone.
       if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target?.tagName)) return;
-
       const key = e.key.toLowerCase();
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const isRedo = key === "y" || (key === "z" && e.shiftKey);
+        if (!isRedo && key !== "z") return;
+        e.preventDefault();
+        if (isRedo) this.redo();
+        else this.undo();
+        return;
+      }
+      if (e.altKey) return;
+
       if (key === "e") this.showAnnotations = !this.showAnnotations;
       if (key === "a") this.showSimulated = !this.showSimulated;
       if ((key === "delete" || key === "backspace") && this.selectedBoxId) this.deleteBox(this.selectedBoxId);
@@ -700,8 +454,8 @@ export default {
   .grid { grid-template-columns: 1fr; }
 }
 
-.panel { position: sticky; top: 58px; }
-@media (max-width: 1180px) { .panel { position: static; } }
+.panel { position: sticky; top: 58px; max-height: calc(100vh - 66px); overflow-y: auto; }
+@media (max-width: 1180px) { .panel { position: static; max-height: none; } }
 
 .stack { display: grid; gap: 8px; }
 
@@ -746,123 +500,6 @@ export default {
 .callout-title { font-weight: 900; margin-bottom: 2px; color: var(--text); }
 .callout-text { font-size: 11.5px; color: var(--text-2); }
 
-.viewer { min-height: 500px; }
-.viewer-inner { padding: 6px; }
-
-.empty {
-  height: 480px;
-  border-radius: 8px;
-  border: 1px dashed var(--border);
-  background: var(--surface);
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  gap: 4px;
-}
-
-.empty i { font-size: 22px; color: rgba(37,99,235,0.55); }
-.empty-title { font-weight: 900; color: var(--text); }
-
-.image-wrap {
-  position: relative;
-  width: 100%;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background: #0b1220;
-  touch-action: none;
-}
-
-.img { display: block; width: 100%; height: auto; user-select: none; }
-
-.demo-watermark {
-  position: absolute;
-  inset: 45% 4% auto;
-  transform: rotate(-18deg);
-  color: rgba(255,255,255,0.62);
-  background: rgba(15,23,42,0.22);
-  border-block: 2px solid rgba(255,255,255,0.28);
-  padding: 7px 4px;
-  text-align: center;
-  font-size: clamp(11px, 2.2vw, 22px);
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.box {
-  position: absolute;
-  border: 2px solid;
-  border-radius: 6px;
-}
-
-.box.annotation.selected { outline: none; box-shadow: var(--ring); }
-.box.simulated { border-style: dashed; }
-.box.draft { border-style: solid; }
-
-.tag {
-  position: absolute;
-  left: 6px;
-  top: -10px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 800;
-  box-shadow: var(--shadow-sm);
-}
-
-.del {
-  position: absolute;
-  right: -10px;
-  top: -10px;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  color: var(--text);
-}
-
-.del:hover { background: var(--surface-2); }
-
-.overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(2,6,23,0.45);
-  display: grid;
-  place-items: center;
-}
-
-.overlay-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-md);
-  padding: 9px 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.overlay-title { font-weight: 900; color: var(--text); }
-
-.spinner {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  border: 3px solid rgba(37,99,235,0.22);
-  border-top-color: rgba(37,99,235,0.95);
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin { to { transform: rotate(360deg); } }
-
 .list-wrap { padding: 9px 10px; }
 .empty-mini { padding: 6px 0; }
 
@@ -891,4 +528,40 @@ export default {
 }
 
 .report { padding: 9px 10px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.annotation-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.annotation-row.selected { border-color: var(--primary); }
+.annotation-row select {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.annotation-row .position { grid-column: 2 / -1; font-size: 11px; }
+.row-button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 3px 7px;
+}
 </style>

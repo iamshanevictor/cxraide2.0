@@ -34,8 +34,8 @@
             </h1>
 
             <p class="lead">
-              Explore a chest X-ray sample, draw bounding-box annotations, view preset simulated findings,
-              and export research demo results. Trained model inference is a separate local research workflow.
+              Annotate a sample chest X-ray or one from your own device, export the boxes and a short report,
+              and see preset simulated findings on the sample. Trained model inference is a separate local research workflow.
             </p>
 
             <div class="hero-actions">
@@ -91,7 +91,7 @@
             <h2>Solving a time-sensitive clinical workflow (research focus)</h2>
             <p class="text-muted">
               Chest X-ray interpretation is time-sensitive and requires expert radiologists. This public prototype
-              demonstrates annotation and review with a sample image and preset simulated findings.
+              demonstrates annotation and review in the browser. Images you open are not uploaded or saved.
             </p>
           </div>
 
@@ -111,9 +111,9 @@
               </ul>
             </UiCard>
 
-            <UiCard title="Annotation Tool" subtitle="Draw, move, delete, and export boxes">
+            <UiCard title="Annotation Tool" subtitle="Draw, adjust, and export boxes">
               <ul class="list">
-                <li>Draw labelled bounding boxes, then move or delete them.</li>
+                <li>Draw labelled bounding boxes, then move, resize, relabel or delete them, with undo and zoom.</li>
                 <li>CSV export of box positions in image pixels.</li>
                 <li>Annotations stay in your browser until you export them.</li>
               </ul>
@@ -121,8 +121,8 @@
 
             <UiCard title="Structured Reporting" subtitle="Demo report + PDF export">
               <ul class="list">
-                <li>A short template report of the simulated findings and your annotation count.</li>
-                <li>Sections: demo scenario, findings, impression, and a research-only disclaimer.</li>
+                <li>A short template report listing your annotations, plus the simulated findings on the sample.</li>
+                <li>Sections: image, annotations, simulated findings where shown, and a research-only disclaimer.</li>
                 <li>PDF download of the demo report.</li>
               </ul>
             </UiCard>
@@ -167,7 +167,7 @@
             </div>
             <div class="strip-card">
               <div class="strip-title"><i class="bi bi-check2-circle"></i> Human-in-the-loop Review</div>
-              <div class="strip-text">Visitors can move or delete their annotations; simulated findings illustrate where results would appear.</div>
+              <div class="strip-text">Visitors can adjust their annotations; simulated findings on the sample illustrate where results would appear.</div>
             </div>
           </div>
         </div>
@@ -203,18 +203,18 @@ export default {
       workflow: [
         {
           index: "1",
-          label: "Load Public Sample",
-          detail: "Load the bundled chest X-ray sample into the public workspace.",
+          label: "Open an Image",
+          detail: "Load the bundled sample, or open a non-identifiable X-ray that stays on your device.",
         },
         {
           index: "2",
           label: "Show Simulated Findings",
-          detail: "Preset example labels and boxes illustrate a result; no model analyzes the sample.",
+          detail: "On the sample only, preset labels and boxes illustrate a result; no model analyzes it.",
         },
         {
           index: "3",
           label: "Annotate",
-          detail: "Draw, move, or delete bounding boxes on the sample image.",
+          detail: "Draw, move, resize, or delete labelled bounding boxes.",
         },
         {
           index: "4",
@@ -224,7 +224,7 @@ export default {
         {
           index: "5",
           label: "Generate Report",
-          detail: "Generate a research-only template report from the simulated demo scenario.",
+          detail: "Generate a research-only template report of your annotations.",
         },
         {
           index: "6",
